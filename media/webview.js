@@ -62,6 +62,9 @@
     on('btnDataflow', 'click', () => window.generateVisualization('dataflow'));
     on('btnClass', 'click', () => window.generateVisualization('class'));
     on('btnHeatmap', 'click', () => window.generateVisualization('heatmap'));
+    on('btnIndexContext', 'click', () => vscode.postMessage({ command: 'indexContext' }));
+    on('btnQueryContext', 'click', () => vscode.postMessage({ command: 'queryContext' }));
+    on('btnConnectAgent', 'click', () => vscode.postMessage({ command: 'connectAgent' }));
     on('authButton', 'click', () => window.authenticateOpenAI());
     on('analyzeButton', 'click', () => window.analyzeWithAI());
     on('btnZoomIn', 'click', () => window.zoomIn());
@@ -624,6 +627,7 @@
     }
 
     function showError(message) {
+        showLoading(false);
         console.error('Webview error:', message);
 
         const errorPanel = createInfoPanel();
@@ -641,8 +645,9 @@
     function addInteractiveEffects() {
         // Add ripple effect to buttons
         document.addEventListener('click', function(e) {
-            if (e.target.classList.contains('glass-button')) {
-                createRipple(e.target, e);
+            const btn = e.target && e.target.closest ? e.target.closest('.glass-button') : null;
+            if (btn) {
+                createRipple(btn, e);
             }
         });
     }
