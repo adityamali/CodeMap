@@ -78,3 +78,6 @@ Roadmap (mid-term)
 - Impact heatmaps (git-based / coverage-based weighting)
 - AI-based flow diagrams and step-throughs
 
+# Agent context layer
+
+CodeMap now includes a local context database, budgeted retrieval, and a standalone stdio MCP server. Architecture/data-flow module graphs share its resolved import graph. See [docs/agent-context.md](docs/agent-context.md) for the implemented design, agent setup, token-saving roadmap, measurement approach, and current limits. The preceding sections describe the original visualization design.
