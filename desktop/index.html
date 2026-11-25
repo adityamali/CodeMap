@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <title>CodeMap</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="titlebar"><div class="titlebar-brand"><img src="icon.svg" alt="" width="18" height="18"><span>CodeMap</span><span class="version" id="version"></span></div><div class="titlebar-end"><span class="status-dot"></span>Local workspace</div></header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <button class="project-switch" id="open-project" title="Open project (⌘/Ctrl O)"><span class="project-avatar" id="project-avatar">+</span><span class="project-label"><strong id="project-name">Open a project</strong><span id="project-location">Choose a local folder</span></span><span class="chevron">⌄</span></button>
+      <nav id="navigation" aria-label="Main navigation"></nav>
+      <div class="sidebar-section"><span id="files-heading">PROJECT FILES</span><span id="file-count"></span></div>
+      <input id="file-filter" class="file-filter" aria-label="Filter project files" placeholder="Filter files…" autocomplete="off">
+      <div id="file-list" class="file-list" aria-label="Project files"></div>
+      <div class="sidebar-bottom"><button id="settings-button" class="nav-item">Settings</button><span id="watch-status" class="muted small">No project open</span></div>
+    </aside>
+    <main id="main"><header class="page-header"><div><div class="eyebrow" id="page-eyebrow">WORKSPACE</div><h1 id="page-title">Project graph</h1></div><div class="header-actions"><button id="search-button" class="button subtle">Search <kbd>⌘ K</kbd></button><button id="refresh-button" class="button">Reindex</button></div></header><div id="view" class="view"></div></main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="renderer.js"></script>
+</body>
+</html>
