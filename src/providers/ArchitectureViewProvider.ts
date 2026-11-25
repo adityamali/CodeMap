@@ -68,6 +68,11 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
 
     private async _handleWebviewMessage(message: any) {
         switch (message.command) {
+            case 'indexContext':
+            case 'queryContext':
+            case 'connectAgent':
+                await vscode.commands.executeCommand(`codemap.${message.command}`);
+                break;
             case 'generateVisualization':
                 await this._generateVisualization(message.type);
                 break;
@@ -201,6 +206,14 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
                     </button>
                 </div>
 
+                <div class="ai-section">
+                    <h4>Agent Context</h4>
+                    <p>Local project context for your coding agents. No API key needed.</p>
+                    <button class="glass-button" id="btnIndexContext">Index Project</button>
+                    <button class="glass-button" id="btnQueryContext">Find Context</button>
+                    <button class="glass-button" id="btnConnectAgent">Connect an Agent</button>
+                </div>
+
                 <!-- AI Section -->
                 <div class="ai-section">
                     <h4>AI Analysis</h4>
@@ -218,10 +231,10 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
                 <div class="viz-header">
                     <h3 id="vizTitle">Select a visualization type</h3>
                     <div class="viz-controls">
-                        <button class="control-btn" id="btnZoomIn">🔍+</button>
-                        <button class="control-btn" id="btnZoomOut">🔍-</button>
-                        <button class="control-btn" id="btnResetZoom">⌂</button>
-                        <button class="control-btn" id="btnExport">💾</button>
+                        <button class="control-btn" id="btnZoomIn" title="Zoom In" aria-label="Zoom In">🔍+</button>
+                        <button class="control-btn" id="btnZoomOut" title="Zoom Out" aria-label="Zoom Out">🔍−</button>
+                        <button class="control-btn" id="btnResetZoom" title="Reset Zoom" aria-label="Reset Zoom">⌂</button>
+                        <button class="control-btn" id="btnExport" title="Export Visualization" aria-label="Export Visualization">💾</button>
                     </div>
                 </div>
 
