@@ -1,7 +1,16 @@
 .vscode/**
 .vscode-test/**
 out/**
+.codemap/**
 node_modules/**
+desktop/**
+desktop-dist/**
+release/**
+tests/**
+test-results/**
+playwright-report/**
+electron-builder.yml
+webpack.desktop.config.js
 src/**
 .gitignore
 .yarnrc
