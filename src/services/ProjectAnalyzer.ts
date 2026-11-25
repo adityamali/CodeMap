@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
+import { ContextIndex } from '../context/ContextIndex';
 
 export interface ModuleInfo {
     id: string;
@@ -131,22 +132,23 @@ export class ProjectAnalyzer {
     }
 
     private async _scanModules(): Promise<ModuleInfo[]> {
-        const files = await this._findSourceFiles();
-        const modules: ModuleInfo[] = [];
-
-        for (const file of files) {
-            try {
-                const content = fs.readFileSync(file, 'utf-8');
-                const moduleInfo = this._analyzeModule(content, file);
-                if (moduleInfo) {
-                    modules.push(moduleInfo);
-                }
-            } catch (error) {
-                console.warn(`Failed to analyze module ${file}:`, error);
-            }
+        if (!this._workspaceRoot || !vscode.workspace.isTrusted) {
+            throw new Error('Open a trusted workspace before indexing project architecture');
         }
-
-        return modules;
+        const snapshot = await new ContextIndex(this._workspaceRoot).refresh();
+        return snapshot.files.filter(file => file.kind === 'source' &&
+            !file.path.split('/').some(part => this._excludePatterns.includes(part)))
+            .map(file => {
+                const name = path.basename(file.path, path.extname(file.path));
+                const exports = file.symbols.filter(symbol => symbol.exported).map(symbol => symbol.name);
+                return {
+                    id: file.path, name, filePath: file.path,
+                    type: this._inferModuleType(name, file.path, file.dependencies, exports),
+                    dependencies: file.dependencies, exports, imports: file.imports,
+                    complexity: file.complexity, lines: file.lines,
+                    functions: file.functions, classes: file.classes
+                };
+            });
     }
 
     private async _findSourceFiles(): Promise<string[]> {
@@ -176,114 +178,6 @@ export class ProjectAnalyzer {
         const uniqueFiles = [...new Set(files)]; // Remove duplicates
         console.log("Unique files found:", uniqueFiles);
         return uniqueFiles;
-    }
-
-    private _analyzeModule(content: string, filePath: string): ModuleInfo | null {
-        try {
-            const sourceFile = ts.createSourceFile(
-                filePath,
-                content,
-                ts.ScriptTarget.Latest,
-                true
-            );
-
-            const fileName = path.basename(filePath, path.extname(filePath));
-            const relativePath = path.relative(this._workspaceRoot!, filePath);
-
-            const dependencies = this._extractDependencies(sourceFile);
-            const exports = this._extractExports(sourceFile);
-            const imports = this._extractImports(sourceFile);
-
-            const lines = content.split('\n').length;
-            const functions = this._countFunctions(sourceFile);
-            const classes = this._countClasses(sourceFile);
-            const complexity = this._calculateCyclomaticComplexity(sourceFile);
-
-            const moduleType = this._inferModuleType(fileName, relativePath, dependencies, exports);
-
-            return {
-                id: fileName,
-                name: fileName,
-                type: moduleType,
-                filePath: relativePath,
-                dependencies,
-                exports,
-                imports,
-                complexity,
-                lines,
-                functions,
-                classes
-            };
-        } catch (error) {
-            console.warn(`Failed to parse ${filePath}:`, error);
-            return null;
-        }
-    }
-
-    private _extractDependencies(sourceFile: ts.SourceFile): string[] {
-        const dependencies: string[] = [];
-
-        const visit = (node: ts.Node) => {
-            if (ts.isImportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-                const moduleName = node.moduleSpecifier.text;
-                if (moduleName.startsWith('./') || moduleName.startsWith('../')) {
-                    // Local dependency
-                    dependencies.push(path.basename(moduleName, path.extname(moduleName)));
-                } else if (!moduleName.startsWith('@') && !moduleName.includes('/')) {
-                    // External dependency (simplified)
-                    dependencies.push(moduleName);
-                }
-            }
-            ts.forEachChild(node, visit);
-        };
-
-        visit(sourceFile);
-        return [...new Set(dependencies)];
-    }
-
-    private _extractExports(sourceFile: ts.SourceFile): string[] {
-        const exports: string[] = [];
-
-        const visit = (node: ts.Node) => {
-            if (ts.isFunctionDeclaration(node) && node.name && (node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword))) {
-                exports.push(node.name.text);
-            } else if (ts.isClassDeclaration(node) && node.name && (node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword))) {
-                exports.push(node.name.text);
-            } else if (ts.isVariableStatement(node) && node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) {
-                node.declarationList.declarations.forEach(decl => {
-                    if (ts.isIdentifier(decl.name)) {
-                        exports.push(decl.name.text);
-                    }
-                });
-            }
-            ts.forEachChild(node, visit);
-        };
-
-        visit(sourceFile);
-        return exports;
-    }
-
-    private _extractImports(sourceFile: ts.SourceFile): string[] {
-        const imports: string[] = [];
-
-        const visit = (node: ts.Node) => {
-            if (ts.isImportDeclaration(node) && node.importClause) {
-                if (node.importClause.name) {
-                    imports.push(node.importClause.name.text);
-                }
-                if (node.importClause.namedBindings) {
-                    if (ts.isNamedImports(node.importClause.namedBindings)) {
-                        node.importClause.namedBindings.elements.forEach(elem => {
-                            imports.push(elem.name.text);
-                        });
-                    }
-                }
-            }
-            ts.forEachChild(node, visit);
-        };
-
-        visit(sourceFile);
-        return imports;
     }
 
     private _inferModuleType(fileName: string, filePath: string, dependencies: string[], exports: string[]): ModuleInfo['type'] {
@@ -438,7 +332,7 @@ export class ProjectAnalyzer {
                         from: module.id,
                         to: target.id,
                         type: 'depends',
-                        strength: this._calculateRelationshipStrength(module, target)
+                        strength: 1
                     });
                 }
             }
@@ -447,16 +341,10 @@ export class ProjectAnalyzer {
         return relationships;
     }
 
-    private _calculateRelationshipStrength(from: ModuleInfo, to: ModuleInfo): number {
-        // Simple heuristic based on shared imports/exports
-        const sharedElements = from.imports.filter(imp => to.exports.includes(imp));
-        return Math.min(sharedElements.length / Math.max(to.exports.length, 1), 1);
-    }
-
     private _calculateMetrics(modules: ModuleInfo[], relationships: any[]) {
         const totalFiles = modules.length;
         const totalLines = modules.reduce((sum, mod) => sum + mod.lines, 0);
-        const averageComplexity = modules.reduce((sum, mod) => sum + mod.complexity, 0) / totalFiles;
+        const averageComplexity = totalFiles ? modules.reduce((sum, mod) => sum + mod.complexity, 0) / totalFiles : 0;
 
         // Calculate dependency depth
         const dependencyDepth = this._calculateMaxDependencyDepth(modules, relationships);
@@ -475,7 +363,7 @@ export class ProjectAnalyzer {
 
     private _calculateMaxDependencyDepth(modules: ModuleInfo[], relationships: any[]): number {
         // Simplified depth calculation
-        const maxDepth = Math.max(...modules.map(mod => mod.dependencies.length));
+        const maxDepth = Math.max(0, ...modules.map(mod => mod.dependencies.length));
         return maxDepth;
     }
 

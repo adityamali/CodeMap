@@ -4,6 +4,7 @@ import { ProjectStructureProvider } from './providers/ProjectStructureProvider';
 import { OpenAIService } from './services/OpenAIService';
 import { ProjectAnalyzer } from './services/ProjectAnalyzer';
 import { VisualizationGenerator } from './services/VisualizationGenerator';
+import { registerContextCommands } from './context/commands';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Architecture Visualizer extension activated');
@@ -43,6 +44,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Register commands
     registerCommands(context, architectureProvider, openaiService, projectAnalyzer, visualizationGenerator);
+    registerContextCommands(context);
 
     // Auto-refresh on file changes
         const watcher = vscode.workspace.createFileSystemWatcher('**/*.{ts,js,tsx,jsx,py,java,cs}');

@@ -1,0 +1,274 @@
+{
+  "date": "2026-11-23",
+  "agent": "codex-cli 0.169.0",
+  "model": "Codex CLI default; same binary and flags for every run; not overridden",
+  "protocol": "Two independent normal explorers versus a CodeMap memory writer plus independent reader; author cost included; provider turn.completed input_tokens + output_tokens; cached inputs remain included.",
+  "comparisons": [
+    {
+      "task": "privacy",
+      "comparable": true,
+      "normalTokens": 189259,
+      "contextTokens": 308247,
+      "reductionPercent": -62.87,
+      "factor": 0.614
+    },
+    {
+      "task": "sharing",
+      "comparable": true,
+      "normalTokens": 250958,
+      "contextTokens": 606684,
+      "reductionPercent": -141.75,
+      "factor": 0.414
+    }
+  ],
+  "totals": {
+    "normalTokens": 440217,
+    "codeMapTokens": 914931,
+    "increasePercent": 107.84
+  },
+  "controlledDelta": {
+    "firstResponseBytes": 4797,
+    "fullyAcknowledgedRepeatBytes": 281,
+    "remainingItems": 0,
+    "note": "Response bytes only; includes neither ack calls nor model/tool overhead. Not actual agent token savings.",
+    "responseByteReductionPercent": 94.14
+  },
+  "runs": [
+    {
+      "task": "privacy",
+      "name": "privacy-normal1",
+      "mode": "normal",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 103711,
+        "cached_input_tokens": 75392,
+        "output_tokens": 624,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 104335,
+      "toolCalls": 3,
+      "wallMs": 49086,
+      "artifactDirectory": ".codemap/benchmarks/verified-privacy"
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-writer",
+      "mode": "writer",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 193395,
+        "cached_input_tokens": 162560,
+        "output_tokens": 966,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 194361,
+      "toolCalls": 5,
+      "wallMs": 43564,
+      "artifactDirectory": ".codemap/benchmarks/verified-privacy"
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-normal2",
+      "mode": "normal",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 84290,
+        "cached_input_tokens": 40960,
+        "output_tokens": 634,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 84924,
+      "toolCalls": 3,
+      "wallMs": 24589,
+      "artifactDirectory": ".codemap/benchmarks/verified-privacy"
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-reader",
+      "mode": "reader",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 113185,
+        "cached_input_tokens": 87552,
+        "output_tokens": 701,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 113886,
+      "toolCalls": 3,
+      "wallMs": 27153,
+      "artifactDirectory": ".codemap/benchmarks/verified-privacy"
+    },
+    {
+      "task": "cache",
+      "name": "cache-normal1",
+      "mode": "normal",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 102605,
+        "cached_input_tokens": 75136,
+        "output_tokens": 867,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 103472,
+      "toolCalls": 3,
+      "wallMs": 58625,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "cache",
+      "name": "cache-writer",
+      "mode": "writer",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 196652,
+        "cached_input_tokens": 165120,
+        "output_tokens": 1102,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 197754,
+      "toolCalls": 5,
+      "wallMs": 43624,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "cache",
+      "name": "cache-normal2",
+      "mode": "normal",
+      "passed": false,
+      "timedOut": true,
+      "usageReported": false,
+      "usage": {
+        "input_tokens": 0,
+        "cached_input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 0,
+      "toolCalls": 0,
+      "wallMs": 240033,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "cache",
+      "name": "cache-reader",
+      "mode": "reader",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 164771,
+        "cached_input_tokens": 104448,
+        "output_tokens": 1046,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 165817,
+      "toolCalls": 4,
+      "wallMs": 35516,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-writer",
+      "mode": "writer",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 280941,
+        "cached_input_tokens": 221056,
+        "output_tokens": 1313,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 282254,
+      "toolCalls": 9,
+      "wallMs": 48781,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-normal1",
+      "mode": "normal",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 134343,
+        "cached_input_tokens": 104448,
+        "output_tokens": 1574,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 135917,
+      "toolCalls": 6,
+      "wallMs": 45342,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-reader",
+      "mode": "reader",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 322587,
+        "cached_input_tokens": 255104,
+        "output_tokens": 1843,
+        "reasoning_output_tokens": 62
+      },
+      "totalTokens": 324430,
+      "toolCalls": 9,
+      "wallMs": 60434,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-normal2",
+      "mode": "normal",
+      "passed": true,
+      "timedOut": false,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 113624,
+        "cached_input_tokens": 101504,
+        "output_tokens": 1417,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 115041,
+      "toolCalls": 5,
+      "wallMs": 42128,
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing"
+    }
+  ],
+  "snapshots": [
+    {
+      "artifactDirectory": ".codemap/benchmarks/verified-privacy",
+      "sourceDigest": "0fd02239274e758c809ec7c2357b05f770a51951566c04ab915f509bc82c0160",
+      "sourceRevision": "a328567db517cac8"
+    },
+    {
+      "artifactDirectory": ".codemap/benchmarks/verified-cache-sharing",
+      "sourceDigest": "0fd02239274e758c809ec7c2357b05f770a51951566c04ab915f509bc82c0160",
+      "sourceRevision": "a328567db517cac8"
+    }
+  ],
+  "limitations": [
+    "One sample per task and arm; one small TypeScript repository; no coding/edit tasks or significance claim.",
+    "CLI default model was not pinned by model ID.",
+    "Cache comparison excluded: one baseline provider-capacity timeout produced no final usage counter; its zero placeholder is unknown usage, not free execution.",
+    "Failed pilot approval/setup attempts are retained separately and excluded from task comparisons.",
+    "Repeated response byte reduction excludes setup, acknowledgements, pagination, schemas and model overhead; not token savings.",
+    "Published per-task source snapshots are frozen; benchmark harness later gained automatic runtime-bundle freezing for future reruns."
+  ]
+}
