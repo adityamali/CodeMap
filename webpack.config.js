@@ -65,4 +65,10 @@ const webviewConfig = {
   ]
 };
 
-module.exports = [extensionConfig, webviewConfig];
+const contextConfig = {
+  ...extensionConfig,
+  entry: './src/context/cli.ts',
+  output: { ...extensionConfig.output, filename: 'context-cli.js' },
+};
+
+module.exports = [extensionConfig, webviewConfig, contextConfig];

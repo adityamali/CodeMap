@@ -1,7 +1,7 @@
 {
   "name": "codemap",
   "displayName": "CodeMap",
-  "description": "CodeMap: visualize your project architecture, data flow, class diagrams, and hotspots with optional AI insights",
+  "description": "Visualize project architecture and serve local, budgeted code context to coding agents over MCP",
   "version": "0.0.11",
   "author": {
     "name": "Aditya Mali",
@@ -88,6 +88,21 @@
         "command": "codemap.refresh",
         "title": "Refresh",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "codemap.indexContext",
+        "title": "Index Project Context",
+        "category": "CodeMap"
+      },
+      {
+        "command": "codemap.queryContext",
+        "title": "Find Agent Context",
+        "category": "CodeMap"
+      },
+      {
+        "command": "codemap.connectAgent",
+        "title": "Connect an Agent",
+        "category": "CodeMap"
       }
     ],
     "menus": {
@@ -165,11 +180,22 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test"
+    "test": "vscode-test",
+    "context": "node dist/context-cli.js",
+    "test:context": "npm run compile-tests && node --test out/context/test/*.test.js",
+    "benchmark:context": "npm run compile-tests && node out/context/benchmark.js",
+    "benchmark:agents": "npm run compile-tests && npm run compile && node out/context/agentBenchmark.js",
+    "desktop:build": "webpack --config webpack.desktop.config.js",
+    "desktop:start": "npm run desktop:build && electron desktop-dist/main.js",
+    "desktop:pack": "npm run desktop:build && electron-builder --config electron-builder.yml --dir",
+    "desktop:dist": "npm run desktop:build && electron-builder --config electron-builder.yml",
+    "test:desktop": "playwright test --config playwright.desktop.config.cjs"
   },
   "devDependencies": {
     "@babel/core": "^7.28.3",
     "@babel/preset-env": "^7.28.3",
+    "@playwright/test": "^1.65.1",
+    "@types/cytoscape": "^3.21.9",
     "@types/jest": "^30.0.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
@@ -178,6 +204,8 @@
     "@typescript-eslint/parser": "^8.39.0",
     "babel-loader": "^10.0.0",
     "copy-webpack-plugin": "^13.0.1",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.32.0",
     "ts-loader": "^9.5.2",
     "typescript": "^5.9.2",
@@ -185,12 +213,15 @@
     "webpack-cli": "^6.0.1"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "cytoscape": "^3.26.0",
     "cytoscape-dagre": "^2.5.0",
     "d3": "^7.8.5",
     "dagre": "^0.8.5",
     "heatmap.js": "^2.0.5",
+    "ignore": "^7.0.16",
     "openai": "^4.20.0",
-    "vis-network": "^10.0.1"
+    "vis-network": "^10.0.1",
+    "zod": "^3.25.76"
   }
 }
