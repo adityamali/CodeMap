@@ -1,19 +1,26 @@
 # CodeMap — project visualization and agent context
 
-CodeMap is a VS Code extension and local MCP server. Explore project architecture visually, then let coding agents retrieve focused, source-backed context instead of repeatedly reading whole files.
+CodeMap is a web app, VS Code extension, and MCP server with local and self-hosted modes. Explore project architecture visually, then let coding agents retrieve focused, source-backed context and shared findings.
+
+## Cloud service
+
+Run CodeMap on a server to explore dependency graphs and share context with coding agents over HTTPS. Users can sign in with GitHub and pick a repository from the CodeMap UI. The GitHub App keeps its default branch synced. Operators can also map a mounted checkout. See the [cloud deployment guide](docs/cloud.md) for GitHub App setup, Docker, and agent connections.
+
+Open the server's root URL to explore the graph workspace. The sample project lets you try it immediately. Connect your workspace to follow real imports, inspect declarations and source, check change impact, and copy the agent connection URL.
 
 ## Features
 
 - Architecture, data-flow, class, and complexity visualizations in VS Code.
-- A local context database in `.codemap/index.json`, with JS/TS declarations, line ranges, resolved imports, Markdown headings/previews, and content hashes.
+- A local context database in `.codemap/index.json`, with declarations and import edges for JavaScript, TypeScript, Python, Go, and Java, plus Markdown headings and content hashes.
 - Budgeted context retrieval and exact implementation-range reads through `codemap_context` and `codemap_source`.
 - Session-aware deltas with explicit acknowledgements, durable receipts, and reset after compaction.
+- JavaScript/TypeScript change-impact reports with statically resolved callers, import-linked test candidates, and warnings for stale handoffs.
 - Source-linked shared decisions, findings, and handoffs across agents, with stale-memory detection and revision conflict protection.
 - Stdio MCP connection instructions for Codex, Claude Code, OpenCode, and other MCP clients. The server works independently of the editor.
 - Reuse of unchanged AST parses, automatic freshness checks on retrieval, nested `.gitignore` support, and project-specific `.codemapignore` exclusions.
 - No API key, embeddings, model calls, or network service needed for indexing/retrieval. Existing optional OpenAI architecture analysis remains separate.
 
-Search is lexical, the database is a JSON snapshot, and import edges are not runtime calls. The [live Codex benchmark](docs/agent-benchmark.md) currently shows higher total token usage on the tested small tasks. Deltas reduce repeated payloads; end-to-end token savings are not established.
+Search is lexical, the database is a JSON snapshot, and import edges are not runtime calls. The [live Codex benchmark](docs/agent-benchmark.md) measured **15.88% fewer total tokens through MCP alone**, including memory authoring, across three navigation tasks. Tool calls fell from 41 to 9; all 12 sessions passed source checks. No prepared briefs were injected. These small, tuned tasks do not establish many-fold or general savings.
 
 ## Development
 
@@ -33,12 +40,21 @@ Press `F5` to launch the Extension Development Host. The CodeMap sidebar include
 ```sh
 node dist/context-cli.js index --root /path/to/project
 node dist/context-cli.js query --root /path/to/project --query 'authentication' --budget 1200
+node dist/context-cli.js impact --root /path/to/project --path src/auth.ts --symbol authenticate
 node dist/context-cli.js setup --root /path/to/project
 ```
 
+Prepare a task with source evidence before starting an agent, avoiding its initial retrieval round trip:
+
+```sh
+node dist/context-cli.js brief --root /path/to/project --query 'How is authentication checked?' --budget 6000 > brief.txt
+```
+
+Review the brief and paste it into an agent, or pass it as the agent's initial input. This is a separate delivery mode from agent-initiated MCP retrieval; their token measurements must be reported separately.
+
 `setup` prints agent-specific registration instructions using absolute paths. It does not change agent configurations. Add `.codemap/` to the target project's `.gitignore`; use `.codemapignore` to exclude private source/docs. Filename exclusions are not a general secret detector. Returned project content is visible to the connected agent and its provider.
 
-Supported context formats: JS/TS variants and Markdown/MDX. Source reads are capped at 200 lines. Token budgets estimate UTF-8 bytes / 4; actual model token counts and protocol overhead differ. Unsaved editor buffers and other languages require normal source tools.
+The index supports JavaScript, TypeScript, Python, Go, Java, and Markdown/MDX. Source reads are capped at 200 lines. Token budgets estimate UTF-8 bytes / 4. Unsaved editor buffers are outside the index. See [language and import coverage](docs/agent-context.md#supported-languages).
 
 Read [the context architecture, research, integration guide, and token-saving roadmap](docs/agent-context.md) for details, limits, and the measurement plan. Run `npm run benchmark:context -- --query 'ProjectAnalyzer'` for a packet-size comparison; it does not measure end-to-end agent savings.
 

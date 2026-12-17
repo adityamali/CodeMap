@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { ContextIndex } from '../context/ContextIndex';
+import { projectSources, dependencyMetrics } from './ProjectGraph';
+import { isScriptFile } from '../context/Languages';
 
 export interface ModuleInfo {
     id: string;
@@ -54,55 +54,45 @@ export interface ComplexityInfo {
 }
 
 export class ProjectAnalyzer {
-    private _workspaceRoot: string | undefined;
-    private _excludePatterns: string[];
-
-    constructor() {
-        this._workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
-        const config = vscode.workspace.getConfiguration('codemap');
-        this._excludePatterns = config.get<string[]>('excludePatterns') || ['node_modules', 'dist', '.git'];
+    private sources() {
+        const folders = vscode.workspace.workspaceFolders;
+        if (!folders?.length || !vscode.workspace.isTrusted) { throw new Error('Open a trusted workspace before indexing'); }
+        return projectSources(folders.map(folder => {
+            const config = vscode.workspace.getConfiguration('codemap', folder.uri);
+            return { root: folder.uri.fsPath, name: folder.name, tests: config.get<boolean>('includeTests', true),
+                exclude: config.get<string[]>('excludePatterns', []) };
+        }));
     }
 
     public async analyzeProjectStructure(): Promise<{ modules: ModuleInfo[], relationships: any[], metrics: any }> {
-        if (!this._workspaceRoot) {
-            throw new Error('No workspace folder found');
-        }
-
         const modules = await this._scanModules();
         const relationships = this._analyzeRelationships(modules);
-        const metrics = this._calculateMetrics(modules, relationships);
+        const metrics = this._calculateMetrics(modules);
 
         return { modules, relationships, metrics };
     }
 
     public async analyzeClassStructure(): Promise<ClassInfo[]> {
-        console.log("Starting class structure analysis...");
         const classInfos: ClassInfo[] = [];
 
-        const files = await this._findSourceFiles();
-        console.log("Files to analyze:", files);
+        const files = await this.sources();
 
-        for (const file of files) {
+        for (const { index, snapshot, file: source, id: file } of files) {
+            if (!isScriptFile(file)) { continue; }
             try {
-                const content = await fs.promises.readFile(file, 'utf8');
+                const { content } = await index.readContent(source.path, snapshot);
                 const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
                 const classes = this._extractClasses(sourceFile, file);
-                console.log(`Classes found in ${file}:`, classes);
                 classInfos.push(...classes);
             } catch (error) {
                 console.error(`Failed to analyze file ${file}:`, error);
             }
         }
 
-        console.log("Class structure analysis completed. Total classes found:", classInfos.length);
         return classInfos;
     }
 
     public async analyzeDataFlow(): Promise<DataFlowInfo> {
-        if (!this._workspaceRoot) {
-            throw new Error('No workspace folder found');
-        }
-
         const modules = await this._scanModules();
         const nodes = this._identifyDataFlowNodes(modules);
         const edges = this._traceDataFlow(modules, nodes);
@@ -111,16 +101,13 @@ export class ProjectAnalyzer {
     }
 
     public async analyzeComplexity(): Promise<ComplexityInfo[]> {
-        if (!this._workspaceRoot) {
-            throw new Error('No workspace folder found');
-        }
-
-        const files = await this._findSourceFiles();
+        const files = await this.sources();
         const complexityData: ComplexityInfo[] = [];
 
-        for (const file of files) {
+        for (const { index, snapshot, file: source, id: file } of files) {
+            if (!isScriptFile(file)) { continue; }
             try {
-                const content = fs.readFileSync(file, 'utf-8');
+                const { content } = await index.readContent(source.path, snapshot);
                 const analysis = this._calculateFileComplexity(content, file);
                 complexityData.push(analysis);
             } catch (error) {
@@ -132,52 +119,13 @@ export class ProjectAnalyzer {
     }
 
     private async _scanModules(): Promise<ModuleInfo[]> {
-        if (!this._workspaceRoot || !vscode.workspace.isTrusted) {
-            throw new Error('Open a trusted workspace before indexing project architecture');
-        }
-        const snapshot = await new ContextIndex(this._workspaceRoot).refresh();
-        return snapshot.files.filter(file => file.kind === 'source' &&
-            !file.path.split('/').some(part => this._excludePatterns.includes(part)))
-            .map(file => {
-                const name = path.basename(file.path, path.extname(file.path));
-                const exports = file.symbols.filter(symbol => symbol.exported).map(symbol => symbol.name);
-                return {
-                    id: file.path, name, filePath: file.path,
-                    type: this._inferModuleType(name, file.path, file.dependencies, exports),
-                    dependencies: file.dependencies, exports, imports: file.imports,
-                    complexity: file.complexity, lines: file.lines,
-                    functions: file.functions, classes: file.classes
-                };
-            });
-    }
-
-    private async _findSourceFiles(): Promise<string[]> {
-        if (!this._workspaceRoot) {
-            throw new Error('No workspace folder found');
-        }
-
-        console.log("Workspace root:", this._workspaceRoot);
-        console.log("Exclude patterns:", this._excludePatterns);
-
-        const files: string[] = [];
-        const patterns = ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'];
-
-        for (const pattern of patterns) {
-            try {
-                const foundFiles = await vscode.workspace.findFiles(
-                    pattern,
-                    `**/{${this._excludePatterns.join(',')}}/**`
-                );
-                console.log(`Files found for pattern '${pattern}':`, foundFiles.map(f => f.fsPath));
-                files.push(...foundFiles.map(f => f.fsPath));
-            } catch (error) {
-                console.error(`Error finding files for pattern '${pattern}':`, error);
-            }
-        }
-
-        const uniqueFiles = [...new Set(files)]; // Remove duplicates
-        console.log("Unique files found:", uniqueFiles);
-        return uniqueFiles;
+        return (await this.sources()).map(({ file, id, dependencies }) => {
+            const name = path.basename(file.path, path.extname(file.path));
+            const exports = file.symbols.filter(symbol => symbol.exported).map(symbol => symbol.name);
+            return { id, name, filePath: id, type: this._inferModuleType(name, id, dependencies, exports),
+                dependencies, exports, imports: file.imports, complexity: file.complexity, lines: file.lines,
+                functions: file.functions, classes: file.classes };
+        });
     }
 
     private _inferModuleType(fileName: string, filePath: string, dependencies: string[], exports: string[]): ModuleInfo['type'] {
@@ -256,12 +204,10 @@ export class ProjectAnalyzer {
     }
 
     private _extractClasses(sourceFile: ts.SourceFile, filePath: string): ClassInfo[] {
-        console.log("Analyzing file:", filePath);
         const classes: ClassInfo[] = [];
 
         const visit = (node: ts.Node) => {
             if (ts.isClassDeclaration(node) && node.name) {
-                console.log("Found class:", node.name.text);
                 const methods: string[] = [];
                 const properties: string[] = [];
                 const inheritance: string[] = [];
@@ -274,14 +220,12 @@ export class ProjectAnalyzer {
                             clause.types.forEach(type => {
                                 if (ts.isIdentifier(type.expression)) {
                                     inheritance.push(type.expression.text);
-                                    console.log("Class", node.name?.text, "extends", type.expression.text);
                                 }
                             });
                         } else if (clause.token === ts.SyntaxKind.ImplementsKeyword) {
                             clause.types.forEach(type => {
                                 if (ts.isIdentifier(type.expression)) {
                                     implementedInterfaces.push(type.expression.text);
-                                    console.log("Class", node.name?.text, "implements", type.expression.text);
                                 }
                             });
                         }
@@ -292,19 +236,16 @@ export class ProjectAnalyzer {
                 node.members.forEach(member => {
                     if (ts.isMethodDeclaration(member) && member.name && ts.isIdentifier(member.name)) {
                         methods.push(member.name.text);
-                        console.log("Class", node.name?.text, "has method", member.name.text);
                     } else if (ts.isPropertyDeclaration(member) && member.name && ts.isIdentifier(member.name)) {
                         properties.push(member.name.text);
-                        console.log("Class", node.name?.text, "has property", member.name.text);
                     }
                 });
 
                 const complexity = this._calculateCyclomaticComplexity(node);
-                console.log("Class", node.name?.text, "has complexity", complexity);
 
                 classes.push({
                     name: node.name.text,
-                    filePath: path.relative(this._workspaceRoot!, filePath),
+                    filePath: filePath,
                     methods,
                     properties,
                     inheritance,
@@ -317,20 +258,19 @@ export class ProjectAnalyzer {
         };
 
         visit(sourceFile);
-        console.log("Classes extracted from file:", filePath, classes);
         return classes.length > 0 ? classes : [];
     }
 
     private _analyzeRelationships(modules: ModuleInfo[]) {
         const relationships = [];
+        const ids = new Set(modules.map(item => item.id));
 
         for (const module of modules) {
             for (const dep of module.dependencies) {
-                const target = modules.find(m => m.id === dep);
-                if (target) {
+                if (ids.has(dep)) {
                     relationships.push({
                         from: module.id,
-                        to: target.id,
+                        to: dep,
                         type: 'depends',
                         strength: 1
                     });
@@ -341,54 +281,12 @@ export class ProjectAnalyzer {
         return relationships;
     }
 
-    private _calculateMetrics(modules: ModuleInfo[], relationships: any[]) {
+    private _calculateMetrics(modules: ModuleInfo[]) {
         const totalFiles = modules.length;
         const totalLines = modules.reduce((sum, mod) => sum + mod.lines, 0);
         const averageComplexity = totalFiles ? modules.reduce((sum, mod) => sum + mod.complexity, 0) / totalFiles : 0;
 
-        // Calculate dependency depth
-        const dependencyDepth = this._calculateMaxDependencyDepth(modules, relationships);
-
-        // Detect circular dependencies
-        const circularDependencies = this._detectCircularDependencies(relationships);
-
-        return {
-            totalFiles,
-            totalLines,
-            averageComplexity,
-            dependencyDepth,
-            circularDependencies
-        };
-    }
-
-    private _calculateMaxDependencyDepth(modules: ModuleInfo[], relationships: any[]): number {
-        // Simplified depth calculation
-        const maxDepth = Math.max(0, ...modules.map(mod => mod.dependencies.length));
-        return maxDepth;
-    }
-
-    private _detectCircularDependencies(relationships: any[]): number {
-        // Simplified circular dependency detection
-        const graph = new Map<string, string[]>();
-
-        for (const rel of relationships) {
-            if (!graph.has(rel.from)) {
-                graph.set(rel.from, []);
-            }
-            graph.get(rel.from)!.push(rel.to);
-        }
-
-        let circularCount = 0;
-
-        for (const [node, deps] of graph.entries()) {
-            for (const dep of deps) {
-                if (graph.get(dep)?.includes(node)) {
-                    circularCount++;
-                }
-            }
-        }
-
-        return circularCount / 2; // Each circular dependency is counted twice
+        return { totalFiles, totalLines, averageComplexity, ...dependencyMetrics(modules) };
     }
 
     private _identifyDataFlowNodes(modules: ModuleInfo[]) {
@@ -414,11 +312,11 @@ export class ProjectAnalyzer {
 
     private _traceDataFlow(modules: ModuleInfo[], nodes: any[]) {
         const edges = [];
+        const ids = new Set(nodes.map(node => node.id));
 
         for (const module of modules) {
             for (const dep of module.dependencies) {
-                const target = modules.find(m => m.id === dep);
-                if (target) {
+                if (ids.has(dep)) {
                     edges.push({
                         from: dep,
                         to: module.id,
@@ -453,7 +351,7 @@ export class ProjectAnalyzer {
             ));
 
             return {
-                file: path.relative(this._workspaceRoot!, filePath),
+                file: filePath,
                 complexity,
                 lines,
                 functions,
@@ -465,7 +363,7 @@ export class ProjectAnalyzer {
             const estimatedComplexity = Math.max(1, Math.floor(lines / 50));
 
             return {
-                file: path.relative(this._workspaceRoot!, filePath),
+                file: filePath,
                 complexity: estimatedComplexity,
                 lines,
                 functions: 0,

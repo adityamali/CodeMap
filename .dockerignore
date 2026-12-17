@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!webpack.cloud.config.cjs
+!src/
+!src/**
+**/.DS_Store

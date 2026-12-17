@@ -8,18 +8,28 @@ export function requireId(id: string): void {
     if (!uuidPattern.test(id)) { throw new Error('Invalid ID'); }
 }
 
-export async function storageDirectory(root: string, ...segments: string[]): Promise<string> {
+async function resolveStorageDirectory(root: string, segments: string[], create: boolean): Promise<string> {
     let directory = await fs.realpath(root);
     for (const segment of ['.codemap', ...segments]) {
         if (!/^[a-zA-Z0-9-]+$/.test(segment) && segment !== '.codemap') { throw new Error('Invalid storage directory'); }
         directory = path.join(directory, segment);
-        await fs.mkdir(directory, { mode: 0o700 }).catch(error => {
-            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') { throw error; }
-        });
+        if (create) {
+            await fs.mkdir(directory, { mode: 0o700 }).catch(error => {
+                if ((error as NodeJS.ErrnoException).code !== 'EEXIST') { throw error; }
+            });
+        }
         const stat = await fs.lstat(directory);
-        if (!stat.isDirectory() || stat.isSymbolicLink()) { throw new Error('Context storage must use regular directories, not symlinks'); }
+        if (!stat.isDirectory() || stat.isSymbolicLink()) { throw new Error('Context storage must be a regular directory, not a symlink'); }
     }
     return directory;
+}
+
+export function storageDirectory(root: string, ...segments: string[]): Promise<string> {
+    return resolveStorageDirectory(root, segments, true);
+}
+
+export function existingStorageDirectory(root: string, ...segments: string[]): Promise<string> {
+    return resolveStorageDirectory(root, segments, false);
 }
 
 export async function readJson(file: string): Promise<unknown> {

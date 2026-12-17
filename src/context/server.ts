@@ -2,15 +2,35 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { ContextIndex } from './ContextIndex';
-import { boundedText } from './retrieve';
 import { ContextService } from './ContextService';
 import { memoryInputSchema } from './Memory';
 import { rangeSchema } from './Evidence';
+import { agentInstructions } from './connections';
+import { impactSchema } from './Impact';
 
-export function createContextServer(index: ContextIndex, compact = false): McpServer {
-    const server = new McpServer({ name: 'codemap', version: '0.0.11' });
-    const service = new ContextService(index);
-    const sessionId = z.string().uuid().optional().describe('Own session ID from codemap_session; never reuse another agent conversation');
+// Preserve the original JSON shape when it fits. Larger results travel in
+// independently valid envelopes with a Unicode code-point continuation offset.
+export function memoryPage(value: unknown, budget: number, cursor = 0): string {
+    const json = JSON.stringify(value);
+    if (!cursor && Buffer.byteLength(json) <= budget * 4) { return json; }
+    const points = Array.from(json);
+    if (cursor >= points.length) { throw new Error('Invalid memory cursor'); }
+    let end = cursor, bytes = 0;
+    while (end < points.length) {
+        bytes += Buffer.byteLength(JSON.stringify(points[end])) - 2;
+        if (bytes > budget * 4 - 100) { break; }
+        end++;
+    }
+    return JSON.stringify({ chunk: points.slice(cursor, end).join(''), truncated: end < points.length,
+        nextCursor: end < points.length ? end : undefined });
+}
+
+export function createContextServer(index: ContextIndex, compact = false, {
+    autoSession = compact, graph = false, canWrite = () => true, principal
+}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string } = {}): McpServer {
+    const server = new McpServer({ name: 'codemap', version: '0.0.11' }, { instructions: agentInstructions });
+    const service = new ContextService(index, { principal, canWrite });
+    const sessionId = z.string().uuid().optional().describe('Own returned session ID. Omit for a fresh conversation.');
     const ackReceipt = z.string().uuid().optional().describe('Explicit acknowledgement of the previous received response; requires sessionId');
     const acknowledge = async (session?: string, receipt?: string) => {
         if (receipt) {
@@ -24,12 +44,19 @@ export function createContextServer(index: ContextIndex, compact = false): McpSe
         catch (error) { return { isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : 'Context retrieval failed' }] }; }
     };
     server.registerTool('codemap_context', {
-        description: 'Batch task queries, source ranges and current memory evidence. agent opens a session inline. Numbered source is evidence. To save a new finding, send remember with sessionId and no queries/ranges. reset retires a session.',
+        description: 'Start project exploration here. Send task questions in queries for source and memory evidence. Before editing, use impact with a file or symbol to find callers, related tests, and stale findings. Session-aware receipts avoid repeating evidence; remember saves a finding; reset after compaction.',
         inputSchema: { query: z.string().max(1000).default(''), queries: z.array(z.string().max(1000)).max(6).optional(),
             ranges: z.array(rangeSchema).max(12).optional(), evidence: z.boolean().default(true), agent: z.string().trim().min(1).max(100).optional(),
-            remember: memoryInputSchema.optional(), reset: z.boolean().optional(), budget: budget.default(3000), sessionId, ackReceipt },
+            impact: impactSchema.optional(), remember: memoryInputSchema.optional(), reset: z.boolean().optional(), budget: budget.default(6000), sessionId, ackReceipt },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-    }, ({ query, queries, ranges, evidence, agent, remember, reset, budget, sessionId, ackReceipt }) => respond(async () => {
+    }, ({ query, queries, ranges, evidence, agent, impact, remember, reset, budget, sessionId, ackReceipt }) => respond(async () => {
+        if (remember && !canWrite()) { throw new Error("Shared memory is read-only"); }
+        if (impact && (query || queries?.length || ranges?.length || reset || remember)) {
+            throw new Error('Send impact separately from queries, source ranges, reset, or remember');
+        }
+        if (autoSession && !sessionId && !reset && !remember && !ackReceipt) {
+            sessionId = (await service.sessions.open(agent ?? 'connected agent')).sessionId;
+        }
         await acknowledge(sessionId, ackReceipt);
         if (reset) {
             if (!sessionId) { throw new Error('reset requires sessionId'); }
@@ -39,9 +66,21 @@ export function createContextServer(index: ContextIndex, compact = false): McpSe
             if (!sessionId || query || queries?.length || ranges?.length) { throw new Error('remember requires sessionId and no queries/ranges'); }
             return JSON.stringify(await service.memory.put(remember, sessionId, await index.refresh()));
         }
+        if (impact) {
+            if (!sessionId && agent) { sessionId = (await service.sessions.open(agent)).sessionId; }
+            return service.impact(impact, budget, sessionId);
+        }
         return service.context(query, budget, sessionId, { queries, ranges, evidence, agent });
     }));
     if (compact) { return server; }
+    if (graph) {
+        server.registerTool('codemap_graph', {
+            description: 'Follow static dependencies or dependents from an exact indexed file path. Each directed edge cites the import, require, or re-export line. Use codemap_source to read it.',
+            inputSchema: { path: z.string().min(1).max(1000), depth: z.number().int().min(1).max(3).default(1),
+                direction: z.enum(['imports', 'dependents', 'both']).default('both'), budget },
+            annotations: { readOnlyHint: true, openWorldHint: false }
+        }, ({ path, depth, direction, budget }) => respond(() => service.graph(path, depth, direction, budget)));
+    }
     server.registerTool('codemap_source', {
         description: 'Read up to 12 exact source ranges in one call. Each range is at most 200 lines. Legacy path/start/end reads remain supported.',
         inputSchema: { ranges: z.array(rangeSchema).min(1).max(12).optional(), path: z.string().max(1000).optional(),
@@ -65,12 +104,14 @@ export function createContextServer(index: ContextIndex, compact = false): McpSe
         return JSON.stringify(await service.sessions.acknowledge(sessionId, receipt));
     }));
     server.registerTool('codemap_memory', {
-        description: 'Share source-linked decisions, findings, and handoffs across agents in this project. Current memories appear in context search. Changed sources make them stale; excluded/missing sources redact them. Put/delete need own sessionId; updates/deletes require expectedRevision.',
+        description: 'Share source-linked decisions, findings, and handoffs across agents in this project. Current memories appear in context search. Changed sources make them stale; excluded/missing sources redact them. For chunked results concatenate chunk strings using nextCursor as cursor, then parse JSON. Search pages contain up to 20 results, advance offset by 20. Put/delete need own sessionId; updates/deletes require expectedRevision.',
         inputSchema: { action: z.enum(['search', 'get', 'put', 'delete']), query: z.string().max(1000).default(''),
             id: z.string().uuid().optional(), expectedRevision: z.number().int().positive().optional(), sessionId,
+            cursor: z.number().int().nonnegative().default(0), offset: z.number().int().nonnegative().default(0),
             input: memoryInputSchema.optional(), includeStale: z.boolean().default(false), budget },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
-    }, ({ action, query, id, expectedRevision, sessionId, input, includeStale, budget }) => respond(async () => {
+    }, ({ action, query, id, expectedRevision, sessionId, input, includeStale, budget, cursor, offset }) => respond(async () => {
+        if ((action === 'put' || action === 'delete') && !canWrite()) { throw new Error('Shared memory is read-only'); }
         if (action === 'delete') {
             if (!id || expectedRevision === undefined || !sessionId) { throw new Error('delete requires id, expectedRevision, and sessionId'); }
             return JSON.stringify(await service.memory.remove(id, expectedRevision, sessionId));
@@ -82,10 +123,10 @@ export function createContextServer(index: ContextIndex, compact = false): McpSe
         }
         if (action === 'get') {
             if (!id) { throw new Error('get requires id'); }
-            return boundedText(JSON.stringify(await service.memory.get(id, snapshot)), budget);
+            return memoryPage(await service.memory.get(id, snapshot), budget, cursor);
         }
-        const records = await service.memory.search(query, snapshot, includeStale);
-        return boundedText(JSON.stringify(records.map(record => ({ freshness: service.memory.freshness(record, snapshot), trust: 'agent-authored reference', ...record }))), budget);
+        const records = await service.memory.search(query, snapshot, includeStale, offset);
+        return memoryPage(records.map(record => ({ freshness: service.memory.freshness(record, snapshot), trust: 'agent-authored reference', ...record })), budget, cursor);
     }));
     return server;
 }

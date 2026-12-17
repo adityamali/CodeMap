@@ -5,11 +5,13 @@ import { boundedText } from './retrieve';
 import { ContextService } from './ContextService';
 import { connectionGuide } from './connections';
 import { serve } from './server';
+import { contextBrief } from './brief';
 
 async function main(): Promise<void> {
     const { values, positionals } = parseArgs({ options: {
         root: { type: 'string', default: '.' }, query: { type: 'string', default: '' },
         budget: { type: 'string', default: '1200' }, path: { type: 'string' },
+        symbol: { type: 'string' }, line: { type: 'string' }, depth: { type: 'string' },
         start: { type: 'string', default: '1' }, end: { type: 'string', default: '80' },
         session: { type: 'string' }, agent: { type: 'string', default: 'cli' }, compact: { type: 'boolean', default: false },
         action: { type: 'string' }, receipt: { type: 'string' }, 'ack-receipt': { type: 'string' }, input: { type: 'string' },
@@ -21,7 +23,7 @@ async function main(): Promise<void> {
     const command = positionals[0];
     if (positionals.length > 1) { throw new Error('Unexpected positional arguments; pass query text with --query'); }
     if (values['ack-receipt']) {
-        if (!values.session || !['query', 'source'].includes(command)) { throw new Error('--ack-receipt requires --session and query or source'); }
+        if (!values.session || !['query', 'brief', 'source', 'impact'].includes(command)) { throw new Error('--ack-receipt requires --session and query, brief, source, or impact'); }
         await service.sessions.acknowledge(values.session, values['ack-receipt']);
     }
     if (command === 'serve') { await serve(index, values.compact); return; }
@@ -56,12 +58,26 @@ async function main(): Promise<void> {
         throw new Error('memory requires --action search|get|put|delete and the corresponding --id, --session, --revision, --input JSON');
     }
     if (command === 'query') { console.log(await service.context(values.query, Number(values.budget), values.session)); return; }
+    if (command === 'impact') {
+        if (!values.path) { throw new Error('impact requires --path'); }
+        console.log(await service.impact({ path: values.path, symbol: values.symbol,
+            line: values.line === undefined ? undefined : Number(values.line), depth: values.depth === undefined ? undefined : Number(values.depth) },
+            Number(values.budget), values.session));
+        return;
+    }
+    if (command === 'brief') {
+        if (!values.query?.trim()) { throw new Error('brief requires --query with the task or questions, one per line'); }
+        const packet = await service.context('', Number(values.budget), values.session, {
+            queries: values.query.split('\n').map(query => query.trim()).filter(Boolean), evidence: true, agent: values.agent
+        });
+        console.log(contextBrief(values.query, packet)); return;
+    }
     if (command === 'source') {
         if (!values.path) { throw new Error('source requires --path'); }
         console.log(await service.source(values.path, Number(values.start), Number(values.end), Number(values.budget), values.session));
         return;
     }
-    throw new Error('Usage: node dist/context-cli.js <index|query|source|session|memory|serve|setup> --root <project> [--query text] [--budget 1200] [--session UUID] [--path file --start 1 --end 80]');
+    throw new Error('Usage: node dist/context-cli.js <index|query|brief|source|impact|session|memory|serve|setup> --root <project> [--query text] [--budget 1200] [--session UUID] [--path file]');
 }
 
 main().catch(error => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; });

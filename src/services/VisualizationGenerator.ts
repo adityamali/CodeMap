@@ -404,9 +404,9 @@ export class VisualizationGenerator {
     }
 
     private _getComplexityColor(complexity: number): string {
-        if (complexity <= 3) return '#2ecc71'; // Green - low complexity
-        if (complexity <= 6) return '#f1c40f'; // Yellow - medium complexity
-        if (complexity <= 10) return '#e67e22'; // Orange - high complexity
+        if (complexity <= 3) {return '#2ecc71';} // Green - low complexity
+        if (complexity <= 6) {return '#f1c40f';} // Yellow - medium complexity
+        if (complexity <= 10) {return '#e67e22';} // Orange - high complexity
         return '#e74c3c'; // Red - very high complexity
     }
 
@@ -443,10 +443,10 @@ export class VisualizationGenerator {
     private _getHeatmapColor(complexity: number, maxComplexity: number): string {
         const ratio = complexity / maxComplexity;
 
-        if (ratio <= 0.2) return '#3498db'; // Blue - very low
-        if (ratio <= 0.4) return '#2ecc71'; // Green - low
-        if (ratio <= 0.6) return '#f1c40f'; // Yellow - medium
-        if (ratio <= 0.8) return '#e67e22'; // Orange - high
+        if (ratio <= 0.2) {return '#3498db';} // Blue - very low
+        if (ratio <= 0.4) {return '#2ecc71';} // Green - low
+        if (ratio <= 0.6) {return '#f1c40f';} // Yellow - medium
+        if (ratio <= 0.8) {return '#e67e22';} // Orange - high
         return '#e74c3c'; // Red - very high
     }
 }

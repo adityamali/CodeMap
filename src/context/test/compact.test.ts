@@ -7,7 +7,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ContextIndex } from '../ContextIndex';
 import { createContextServer } from '../server';
-import { DesktopProject, connections, reportSchema } from '../../desktop/project';
 
 test('compact toolkit exposes one tool for evidence, new memory, and reset', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'codemap-compact-')));
@@ -17,12 +16,18 @@ test('compact toolkit exposes one tool for evidence, new memory, and reset', asy
     try {
         await fs.writeFile(path.join(root, 'auth.ts'), 'export function authenticate(token: string) { return token.length > 2; }');
         await server.connect(b); await client.connect(a);
+        assert.match(client.getInstructions() ?? '', /Start project exploration/);
         assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ['codemap_context']);
         const call = async (args: Record<string, unknown>) => {
             const result = await client.callTool({ name: 'codemap_context', arguments: args });
             assert.ok(!result.isError, JSON.stringify(result.content));
             return JSON.parse((result.content as Array<{ text: string }>)[0].text);
         };
+        const automatic = await call({ query: 'authenticate' });
+        const separate = await call({ query: 'authenticate' });
+        assert.ok(automatic.sessionId && automatic.receipt);
+        assert.notEqual(automatic.sessionId, separate.sessionId);
+        assert.deepEqual((await call({ query: 'authenticate', sessionId: automatic.sessionId, ackReceipt: automatic.receipt })).items, []);
         const first = await call({ agent: 'codex', query: 'authenticate', evidence: true });
         assert.match(first.items.join(''), /token.length/);
         const saved = await call({ sessionId: first.sessionId, ackReceipt: first.receipt, remember: { title: 'Token validation', kind: 'finding', body: 'Rejects short tokens.', sources: [{ path: 'auth.ts', start: 1, end: 1 }] } });
@@ -34,22 +39,4 @@ test('compact toolkit exposes one tool for evidence, new memory, and reset', asy
         const invalid = await client.callTool({ name: 'codemap_context', arguments: { remember: { title: 'Invalid', body: 'No author session', kind: 'finding', sources: [{ path: 'auth.ts', start: 1, end: 1 }] } } });
         assert.equal(invalid.isError, true);
     } finally { await client.close(); await server.close(); await fs.rm(root, { recursive: true, force: true }); }
-});
-
-test('desktop project scopes exclusions, receipts and connections to the selected local folder', async () => {
-    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'codemap-project-')));
-    const project = new DesktopProject(root);
-    try {
-        await fs.writeFile(path.join(root, 'main.ts'), 'export const value = 1;');
-        const first = await project.view(); assert.equal(first.snapshot.files.length, 1);
-        await project.session(); assert.equal((await project.view()).sessions.length, 1);
-        await project.setIgnores('main.ts\n'); assert.equal((await project.view()).snapshot.files.length, 0);
-        await fs.rm(path.join(root, '.codemapignore')); await fs.symlink(path.join(root, 'main.ts'), path.join(root, '.codemapignore'));
-        await assert.rejects(project.setIgnores('new contents'), /symlink/);
-        const info = connections('C:\\Program Files\\CodeMap\\CodeMap.exe', 'C:\\Program Files\\CodeMap\\resources\\mcp\\context-cli.js', 'C:\\projects\\app', 'win32');
-        assert.ok(info.commands.Codex.includes("'C:\\Program Files\\CodeMap\\CodeMap.exe'"));
-        assert.ok(info.args.includes('--compact'));
-        assert.equal(info.env.ELECTRON_RUN_AS_NODE, '1');
-        assert.throws(() => reportSchema.parse({ comparisons: [{ task: 'fake', comparable: true, normalTokens: -1, contextTokens: 20 }] }));
-    } finally { project.close(); await fs.rm(root, { recursive: true, force: true }); }
 });

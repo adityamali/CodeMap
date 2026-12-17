@@ -1,0 +1,22 @@
+name: Cloud and browser regressions
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - run: npm run lint
+      - run: npm run test:context
+      - run: npm run test:cloud
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
+      - run: docker build -t codemap:local-check .
+      - run: bash tests/container.sh

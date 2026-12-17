@@ -64,6 +64,45 @@ test('content hashes reuse parses and refresh edits, deletions, and newly ignore
     });
 });
 
+test('warm refresh reuses the snapshot and detects a same-size edit with its mtime restored', async () => {
+    await fixture(async (root, index) => {
+        const file = path.join(root, 'src/auth.ts');
+        const cache = path.join(root, '.codemap/index.json');
+        await fs.utimes(file, 1_700_000_000, 1_700_000_000);
+        const first = await index.refresh();
+        retrieve(first, 'authenticate');
+        const cacheBefore = await fs.stat(cache, { bigint: true });
+        const warm = await index.refresh();
+        const cacheAfter = await fs.stat(cache, { bigint: true });
+        assert.equal(warm.files, first.files);
+        assert.equal(warm.parsed, 0);
+        assert.equal(cacheAfter.ino, cacheBefore.ino);
+        assert.equal(cacheAfter.mtimeNs, cacheBefore.mtimeNs);
+
+        const content = await fs.readFile(file, 'utf8');
+        await fs.writeFile(file, content.replace('authenticate', 'verifySecret'));
+        await fs.utimes(file, 1_700_000_000, 1_700_000_000);
+        const changed = await index.refresh();
+        assert.equal(changed.parsed, 1);
+        assert.notEqual(changed.revision, first.revision);
+        assert.match(retrieve(changed, 'verifySecret'), /verifySecret/);
+        assert.doesNotMatch(retrieve(first, 'verifySecret'), /src\/auth\.ts/);
+    });
+});
+
+test('indexed retrieval finds inflected terms and partial identifiers and prioritizes exact paths', async () => {
+    await fixture(async (root, index) => {
+        await fs.writeFile(path.join(root, 'rules.ts'), 'export const accountPolicies = true;');
+        await fs.writeFile(path.join(root, 'src/ui/auth.ts'), 'export const auth = true;');
+        const snapshot = await index.refresh();
+        assert.match(retrieve(snapshot, 'policy'), /rules\.ts/);
+        assert.match(retrieve(snapshot, 'countpol'), /rules\.ts/);
+        const exact = retrieve(snapshot, 'src/auth.ts');
+        assert.ok(exact.indexOf('\nsrc/auth.ts @') > 0);
+        assert.ok(exact.indexOf('\nsrc/ui/auth.ts @') > exact.indexOf('\nsrc/auth.ts @'));
+    });
+});
+
 test('honors nested ignores and excludes credentials, symlinks, generated and oversized files', async () => {
     await fixture(async (root, index) => {
         await fs.mkdir(path.join(root, 'node_modules'));
@@ -93,11 +132,14 @@ test('resolves tsconfig aliases, require, dynamic imports, index modules and re-
         await fs.mkdir(path.join(root, 'src/util'));
         await fs.writeFile(path.join(root, 'src/util/index.ts'), 'export const helper = 1;');
         await fs.writeFile(path.join(root, 'src/main.ts'), "const auth = require('@/auth');\nconst lazy = import('./util');\nexport * from './ui/auth';");
-        assert.deepEqual((await index.refresh()).files.find(file => file.path === 'src/main.ts')?.dependencies,
+        const before = await index.refresh();
+        assert.deepEqual(before.files.find(file => file.path === 'src/main.ts')?.dependencies,
             ['src/auth.ts', 'src/ui/auth.ts', 'src/util/index.ts']);
         await fs.writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/ui/*'] } } }));
-        assert.deepEqual((await index.refresh()).files.find(file => file.path === 'src/main.ts')?.dependencies,
-            ['src/ui/auth.ts', 'src/util/index.ts']);
+        const after = await index.refresh();
+        assert.deepEqual(after.files.find(file => file.path === 'src/main.ts')?.dependencies, ['src/ui/auth.ts', 'src/util/index.ts']);
+        assert.equal(after.parsed, 0);
+        assert.deepEqual(before.files.find(file => file.path === 'src/main.ts')?.dependencies, ['src/auth.ts', 'src/ui/auth.ts', 'src/util/index.ts']);
     });
 });
 
@@ -159,7 +201,7 @@ test('MCP client initializes, discovers four tools, retrieves context, and gets 
 test('connection guide preserves paths with spaces and shell metacharacters as literal arguments', () => {
     const guide = connectionGuide("/project's folder/$(touch no)", '/install path/context-cli.js');
     assert.ok(guide.includes("'/project'\\''s folder/$(touch no)'"));
-    assert.ok(guide.includes(JSON.stringify(['/install path/context-cli.js', 'serve', '--root', "/project's folder/$(touch no)"], null, 2)));
+    assert.ok(guide.includes(JSON.stringify(['/install path/context-cli.js', 'serve', '--compact', '--root', "/project's folder/$(touch no)"], null, 2)));
 });
 
 test('standalone CLI serves MCP over stdio without the VS Code runtime', async () => {

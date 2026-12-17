@@ -40,7 +40,7 @@ export class OpenAIService {
 
     constructor() {
         // Initialize with API key from configuration if available
-        const config = vscode.workspace.getConfiguration('architectureVisualizer');
+        const config = vscode.workspace.getConfiguration('codemap');
         const apiKey = config.get<string>('openaiApiKey');
         if (apiKey) {
             this.setApiKey(apiKey);

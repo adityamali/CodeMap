@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { randomUUID } from 'node:crypto';
+import * as path from 'node:path';
 import { OpenAIService } from '../services/OpenAIService';
 import { ProjectAnalyzer } from '../services/ProjectAnalyzer';
 import { VisualizationGenerator } from '../services/VisualizationGenerator';
@@ -7,6 +9,7 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
     public static readonly viewType = 'codemap.sidebar';
 
     private _view?: vscode.WebviewView;
+    private readonly _imageExports = new Map<string, { resolve: (png: string) => void; reject: (error: Error) => void }>();
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -36,7 +39,7 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
         // Handle messages from webview
         webviewView.webview.onDidReceiveMessage(
             message => {
-                this._handleWebviewMessage(message);
+                void this._handleWebviewMessage(message).catch(error => vscode.window.showErrorMessage(`CodeMap action failed: ${error}`));
             }
         );
     }
@@ -68,6 +71,9 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
 
     private async _handleWebviewMessage(message: any) {
         switch (message.command) {
+            case 'checkAuthStatus':
+                this._view?.webview.postMessage({ command: 'updateAuthStatus', authenticated: this._openaiService.isAuthenticated() });
+                break;
             case 'indexContext':
             case 'queryContext':
             case 'connectAgent':
@@ -77,14 +83,22 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
                 await this._generateVisualization(message.type);
                 break;
             case 'authenticateOpenAI':
-                await vscode.commands.executeCommand('architectureVisualizer.authenticate');
+                await vscode.commands.executeCommand('codemap.authenticate');
+                this._view?.webview.postMessage({ command: 'updateAuthStatus', authenticated: this._openaiService.isAuthenticated() });
                 break;
             case 'analyzeWithAI':
-                await vscode.commands.executeCommand('architectureVisualizer.analyzeWithAI');
+                await vscode.commands.executeCommand('codemap.analyzeWithAI');
                 break;
             case 'exportVisualization':
-                await this._exportVisualization(message.type, message.data);
+                await this._exportVisualization(message.type, message.data, message.svg);
                 break;
+            case 'exportImage': {
+                const pending = this._imageExports.get(message.id);
+                if (!pending) { break; }
+                if (typeof message.png === 'string' && message.png.length <= 32 * 1024 * 1024) { pending.resolve(message.png); }
+                else { pending.reject(new Error(typeof message.error === 'string' ? message.error : 'Invalid PNG export')); }
+                break;
+            }
         }
     }
 
@@ -118,7 +132,7 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    private async _exportVisualization(type: string, data: any) {
+    private async _exportVisualization(type: string, data: any, svg?: string) {
         const uri = await vscode.window.showSaveDialog({
             defaultUri: vscode.Uri.file(`${type}-diagram.svg`),
             filters: {
@@ -129,8 +143,42 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
         });
 
         if (uri) {
-            // Export logic would go here
+            const extension = path.extname(uri.path).toLowerCase();
+            let bytes: Uint8Array;
+            if (extension === '.json') {
+                bytes = Buffer.from(JSON.stringify(data, null, 2), 'utf8');
+            } else {
+                if (typeof svg !== 'string' || !svg.startsWith('<svg') || Buffer.byteLength(svg) > 16 * 1024 * 1024) {
+                    throw new Error('The visualization could not be captured for image export');
+                }
+                if (extension === '.svg') { bytes = Buffer.from(svg, 'utf8'); }
+                else if (extension === '.png') { bytes = await this._renderPng(svg); }
+                else { throw new Error('Choose an SVG, PNG, or JSON filename'); }
+            }
+            await vscode.workspace.fs.writeFile(uri, bytes);
             vscode.window.showInformationMessage(`Visualization exported to ${uri.fsPath}`);
+        }
+    }
+
+    private async _renderPng(svg: string): Promise<Uint8Array> {
+        const id = randomUUID();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const png = await new Promise<string>((resolve, reject) => {
+                this._imageExports.set(id, { resolve, reject });
+                timer = setTimeout(() => reject(new Error('PNG export timed out. Try exporting again.')), 30000);
+                if (!this._view) { reject(new Error('Open the CodeMap sidebar to export PNG')); return; }
+                void this._view.webview.postMessage({ command: 'renderExportPng', id, svg }).then(delivered => {
+                    if (!delivered) { reject(new Error('The visualization is no longer available')); }
+                }, reject);
+            });
+            if (!png.startsWith('data:image/png;base64,')) { throw new Error('Invalid PNG export'); }
+            const bytes = Buffer.from(png.slice('data:image/png;base64,'.length), 'base64');
+            if (!bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) { throw new Error('Invalid PNG export'); }
+            return bytes;
+        } finally {
+            if (timer) { clearTimeout(timer); }
+            this._imageExports.delete(id);
         }
     }
 
@@ -148,7 +196,7 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}' ${webview.cspSource};">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}' ${webview.cspSource};">
     <link href="${styleUri}" rel="stylesheet">
     <title>CodeMap</title>
 </head>
