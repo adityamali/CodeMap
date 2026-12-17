@@ -180,16 +180,16 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test",
+    "test": "node tests/extension.cjs",
     "context": "node dist/context-cli.js",
     "test:context": "npm run compile-tests && node --test out/context/test/*.test.js",
+    "cloud:build": "webpack --config webpack.cloud.config.cjs",
+    "cloud:start": "node dist/cloud.js",
+    "cloud:connect": "node dist/cloud-connect.js",
+    "test:cloud": "npm run compile-tests && node --test out/cloud/test/*.test.js src/cloud/test/*.test.cjs",
+    "test:web": "npm run compile-tests && npm run cloud:build && playwright test --config playwright.web.config.cjs",
     "benchmark:context": "npm run compile-tests && node out/context/benchmark.js",
-    "benchmark:agents": "npm run compile-tests && npm run compile && node out/context/agentBenchmark.js",
-    "desktop:build": "webpack --config webpack.desktop.config.js",
-    "desktop:start": "npm run desktop:build && electron desktop-dist/main.js",
-    "desktop:pack": "npm run desktop:build && electron-builder --config electron-builder.yml --dir",
-    "desktop:dist": "npm run desktop:build && electron-builder --config electron-builder.yml",
-    "test:desktop": "playwright test --config playwright.desktop.config.cjs"
+    "benchmark:agents": "npm run compile-tests && npm run compile && node out/context/agentBenchmark.js"
   },
   "devDependencies": {
     "@babel/core": "^7.28.3",
@@ -204,15 +204,18 @@
     "@typescript-eslint/parser": "^8.39.0",
     "babel-loader": "^10.0.0",
     "copy-webpack-plugin": "^13.0.1",
-    "electron": "^45.4.1",
-    "electron-builder": "^26.18.0",
     "eslint": "^9.32.0",
+    "prismjs": "^1.30.0",
     "ts-loader": "^9.5.2",
     "typescript": "^5.9.2",
     "webpack": "^5.101.0",
     "webpack-cli": "^6.0.1"
   },
   "dependencies": {
+    "@lezer/common": "^1.5.7",
+    "@lezer/go": "^1.0.3",
+    "@lezer/java": "^1.2.4",
+    "@lezer/python": "^1.1.22",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "cytoscape": "^3.26.0",
     "cytoscape-dagre": "^2.5.0",
@@ -221,6 +224,7 @@
     "heatmap.js": "^2.0.5",
     "ignore": "^7.0.16",
     "openai": "^4.20.0",
+    "tar": "7.5.23",
     "vis-network": "^10.0.1",
     "zod": "^3.25.76"
   }

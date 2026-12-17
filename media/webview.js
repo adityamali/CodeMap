@@ -92,6 +92,9 @@
             case 'showError':
                 showError(message.error);
                 break;
+            case 'renderExportPng':
+                void renderExportPng(message);
+                break;
         }
     }
 
@@ -600,12 +603,86 @@
             return;
         }
 
+        let svg;
+        try { svg = captureExportSvg(); }
+        catch (error) { showError(`Could not capture image: ${error.message}. JSON export is still available.`); }
         vscode.postMessage({
             command: 'exportVisualization',
             type: currentVisualization.type,
-            data: currentVisualization.data
+            data: currentVisualization.data,
+            svg
         });
     };
+
+    function captureExportSvg() {
+        const namespace = 'http://www.w3.org/2000/svg';
+        const bounds = vizContainer.getBoundingClientRect();
+        const width = Math.max(1, Math.ceil(bounds.width));
+        const height = Math.max(1, Math.ceil(bounds.height));
+        const graph = vizContainer.querySelector('#network svg');
+        const svg = graph ? graph.cloneNode(true) : document.createElementNS(namespace, 'svg');
+        svg.setAttribute('xmlns', namespace);
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', height);
+        svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        svg.setAttribute('font-family', 'sans-serif');
+        if (!graph) {
+            // Flatten the rendered heatmap tiles into portable SVG primitives.
+            for (const tile of vizContainer.querySelectorAll('#treemap > div, #heatmap-container > div > div')) {
+                const box = tile.getBoundingClientRect();
+                const style = getComputedStyle(tile);
+                const rectangle = document.createElementNS(namespace, 'rect');
+                rectangle.setAttribute('x', box.left - bounds.left);
+                rectangle.setAttribute('y', box.top - bounds.top);
+                rectangle.setAttribute('width', box.width);
+                rectangle.setAttribute('height', box.height);
+                rectangle.setAttribute('rx', parseFloat(style.borderRadius) || 0);
+                rectangle.setAttribute('fill', style.backgroundColor);
+                svg.appendChild(rectangle);
+                const label = document.createElementNS(namespace, 'text');
+                label.setAttribute('x', box.left - bounds.left + box.width / 2);
+                label.setAttribute('y', box.top - bounds.top + box.height / 2);
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('dominant-baseline', 'middle');
+                label.setAttribute('font-size', style.fontSize);
+                label.setAttribute('fill', style.color);
+                label.textContent = tile.textContent;
+                svg.appendChild(label);
+            }
+            for (const canvas of vizContainer.querySelectorAll('canvas')) {
+                const box = canvas.getBoundingClientRect();
+                const image = document.createElementNS(namespace, 'image');
+                image.setAttribute('x', box.left - bounds.left);
+                image.setAttribute('y', box.top - bounds.top);
+                image.setAttribute('width', box.width);
+                image.setAttribute('height', box.height);
+                image.setAttribute('href', canvas.toDataURL('image/png'));
+                svg.appendChild(image);
+            }
+        }
+        return new XMLSerializer().serializeToString(svg);
+    }
+
+    async function renderExportPng(message) {
+        const url = URL.createObjectURL(new Blob([message.svg], { type: 'image/svg+xml' }));
+        try {
+            const image = new Image();
+            await new Promise((resolve, reject) => {
+                image.onload = resolve;
+                image.onerror = () => reject(new Error('Could not render the visualization as PNG'));
+                image.src = url;
+            });
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const context = canvas.getContext('2d');
+            if (!context) { throw new Error('PNG rendering is unavailable'); }
+            context.drawImage(image, 0, 0);
+            vscode.postMessage({ command: 'exportImage', id: message.id, png: canvas.toDataURL('image/png') });
+        } catch (error) {
+            vscode.postMessage({ command: 'exportImage', id: message.id, error: error.message });
+        } finally { URL.revokeObjectURL(url); }
+    }
 
     // Utility functions
     function getVisualizationName(type) {

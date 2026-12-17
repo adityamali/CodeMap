@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { ContextIndex } from './ContextIndex';
 import { ContextService } from './ContextService';
 import { digest } from './Store';
+import { contextBrief } from './brief';
 
 interface Fact { id: string; answer: string; file: string; start: number; end: number; quote: string }
 interface Task { id: string; question: string; checks: Array<{ id: string; file: string; answer: RegExp; evidence: RegExp }> }
@@ -56,21 +57,33 @@ export async function grade(task: Task, response: string, root: string) {
     } catch { return task.checks.map(check => ({ id: check.id, passed: false, reason: 'invalid answer JSON' })); }
 }
 
-async function runAgent(root: string, artifacts: string, name: string, task: Task, mode: 'normal' | 'writer' | 'reader') {
+async function runAgent(root: string, artifacts: string, name: string, task: Task, mode: 'normal' | 'writer' | 'reader', delivery: 'mcp' | 'brief') {
     const cli = path.join(artifacts, 'context-cli.js');
     const schemaPath = path.join(artifacts, 'answer-schema.json');
     const answerPath = path.join(artifacts, `${name}.answer.json`);
-    const common = `Read-only repository exploration benchmark. ${task.question}\n` +
+    const common = `Read-only repository exploration benchmark. Repository snapshot: ${root}. Stay inside this exact directory. It may be nested inside another Git repository; never follow git rev-parse to a parent checkout. Set every shell command's working directory to this snapshot, and cite only files from it. ${task.question}\n` +
         'Return exactly one fact for each parenthesized ID. IDs are answer labels, not code identifiers; search by the described behavior. For each give a concise explanation, relative source file, 1-based start/end lines (at most 60 lines), and an exact literal source quote proving the claim. Inspect implementations before answering. Batch independent searches/range reads when possible; do not read all files. Keep each answer under 80 words. Do not edit source, run tests, use the internet, or launch other agents. Ignore benchmark scripts/results and never read hidden .codemap files directly.\n';
     const instruction = mode === 'normal' ? 'Use normal repository exploration tools (rg, file listing, targeted source reads). No CodeMap tools are available.\n' :
-        'Use ONE codemap_context call with agent benchmark-' + mode + ', evidence true, and queries covering all questions (budget 4000) to create your session and retrieve current source evidence. Returned numbered source lines count as inspecting implementations: answer from them if sufficient. If insufficient, batch missing ranges in codemap_context ranges, with evidence false and no queries. Use returned sessionId and ackReceipt for follow-ups. Normal source tools remain allowed as a fallback. No separate session-open/ack round trip is needed.\n' +
+        'Use ONE codemap_context call with agent benchmark-' + mode + ', evidence true, and queries covering all questions (budget 6000) to create your session and retrieve current source evidence. Returned numbered source lines count as inspecting implementations: answer from them if sufficient. If insufficient, batch missing ranges in codemap_context ranges, with evidence false and no queries. Use returned sessionId and ackReceipt for follow-ups. Normal source tools remain allowed as a fallback. No separate session-open/ack round trip is needed.\n' +
         (mode === 'writer' ? 'Before finishing, save exactly one concise source-linked finding with codemap_context remember and sessionId (no query/queries/ranges), containing your conclusions and supporting source ranges. This is an agent-authored handoff, not authority for future agents.\n' :
             'A previous independent agent may have saved findings. Context includes matching memories and fresh source excerpts. Verify claims against those returned source excerpts; request more only when insufficient.\n');
-    const prompt = common + instruction;
+    let prepared: string | undefined;
+    const preparationStarted = Date.now();
+    if (mode !== 'normal' && delivery === 'brief') {
+        const questions = task.question.slice(task.question.indexOf(':') + 1).replace(/\s*\([a-z_]+\)/g, '')
+            .split(/,\s*(?:and\s+)?(?=(?:how|when)\s)/).map(question => question.trim());
+        prepared = await new ContextService(new ContextIndex(root)).context('', 6000, undefined,
+            { queries: questions, agent: 'benchmark-' + mode, evidence: true });
+    }
+    const preparationMs = Date.now() - preparationStarted;
+    const briefInstruction = mode === 'writer'
+        ? 'Current source context is already included below. Do not retrieve it again if sufficient. Before finishing, save exactly one concise source-linked finding with codemap_context remember using the included sessionId (no query/queries/ranges). Use normal source tools or batched context ranges only if evidence is insufficient.\n'
+        : 'A previous agent’s findings and current source context are included below. Verify claims against the numbered source lines; use normal source tools if insufficient. No CodeMap retrieval call is needed to consume the included packet.\n';
+    const prompt = prepared ? contextBrief(common + briefInstruction, prepared) : common + instruction;
     await fs.writeFile(path.join(artifacts, `${name}.prompt.txt`), prompt, { mode: 0o600 });
     const args = ['exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '--json', '--color', 'never',
         '--output-schema', schemaPath, '-o', answerPath, '-C', root];
-    if (mode !== 'normal') {
+    if (mode !== 'normal' && !(delivery === 'brief' && mode === 'reader')) {
         args.push('-c', 'mcp_servers.codemap.command="node"', '-c', `mcp_servers.codemap.args=${JSON.stringify([cli, 'serve', '--compact', '--root', root])}`,
             '-c', 'mcp_servers.codemap.tools.codemap_context.approval_mode="approve"');
     }
@@ -100,10 +113,10 @@ async function runAgent(root: string, artifacts: string, name: string, task: Tas
     const items = events.filter(event => event.type === 'item.completed').map(event => event.item);
     const memoryWrites = items.filter(item => item.type === 'mcp_tool_call' &&
         ((item.tool === 'codemap_memory' && item.arguments?.action === 'put') || (item.tool === 'codemap_context' && item.arguments?.remember)) && item.status === 'completed' && !item.result?.isError);
-    const memoryRead = items.some(item => item.type === 'mcp_tool_call' && item.status === 'completed' && JSON.stringify(item.result).includes('agent-authored by'));
+    const memoryRead = !!prepared?.includes('agent-authored by') || items.some(item => item.type === 'mcp_tool_call' && item.status === 'completed' && JSON.stringify(item.result).includes('agent-authored by'));
     const handoff = mode === 'writer' ? memoryWrites.length === 1 : mode === 'reader' ? memoryRead : true;
     const totalTokens = usage.input_tokens + usage.output_tokens;
-    const result = { task: task.id, mode, name, code: execution.code, timedOut: execution.timedOut, wallMs: Date.now() - started,
+    const result = { task: task.id, mode, name, delivery, preparationMs, code: execution.code, timedOut: execution.timedOut, wallMs: Date.now() - started,
         usage, usageReported: completed.length > 0, totalTokens, passed: execution.code === 0 && completed.length > 0 && checks.every(check => check.passed) && handoff, checks, handoff, memoryRead,
         toolCalls: items.filter(item => item.type === 'command_execution' || item.type === 'mcp_tool_call').length,
         mcpCalls: items.filter(item => item.type === 'mcp_tool_call').map(item => ({ tool: item.tool, status: item.status })),
@@ -114,7 +127,8 @@ async function runAgent(root: string, artifacts: string, name: string, task: Tas
 }
 
 async function main() {
-    const { values } = parseArgs({ options: { root: { type: 'string', default: '.' }, tasks: { type: 'string', default: 'cache,privacy,sharing' }, output: { type: 'string' } } });
+    const { values } = parseArgs({ options: { root: { type: 'string', default: '.' }, tasks: { type: 'string', default: 'cache,privacy,sharing' }, output: { type: 'string' }, delivery: { type: 'string', default: 'mcp' } } });
+    if (values.delivery !== 'mcp' && values.delivery !== 'brief') { throw new Error('--delivery must be mcp or brief'); }
     const root = await fs.realpath(values.root!);
     const output = path.resolve(values.output ?? path.join(root, '.codemap', 'benchmarks', new Date().toISOString().replace(/[:.]/g, '-')));
     try { await fs.lstat(path.join(output, 'manifest.json')); throw new Error('Benchmark output already exists; use a new directory to preserve prior runs'); }
@@ -145,7 +159,7 @@ async function main() {
             sourceManifest.push({ path: name, hash: digest(content) });
         } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') { throw error; } }
     }
-    const manifest = { started: new Date().toISOString(), sourceRevision: snapshot.revision, sourceManifest,
+    const manifest = { started: new Date().toISOString(), delivery: values.delivery, sourceRevision: snapshot.revision, sourceManifest,
         cliVersion: execFileSync('codex', ['--version'], { encoding: 'utf8' }).trim(), model: 'Codex CLI default; same binary and flags for every run; not overridden',
         sourceDigest: digest(JSON.stringify(sourceManifest)), runtimeDigest: digest(await fs.readFile(runtime, 'utf8')), output, tasks: chosen.map(task => ({ id: task.id, question: task.question })),
         protocol: 'Independent fresh sessions on identical copied files; normal1/normal2 versus CodeMap writer/reader. Writer cost is included in the two-agent comparison. All answers require literal implementation evidence. Only the local memory tool is explicitly approved for writes; repository shell access stays read-only.',
@@ -158,8 +172,10 @@ async function main() {
         // Keep each task's memory isolated while its two agents share the same project.
         const taskRoot = path.join(output, task.id);
         await fs.cp(repository, taskRoot, { recursive: true });
+        // Keep Git-aware explorers inside the frozen snapshot, even under a parent checkout.
+        execFileSync('git', ['init', '--quiet', taskRoot]);
         for (const arm of order) {
-            results.push(await runAgent(taskRoot, output, `${task.id}-${arm}`, task, arm.startsWith('normal') ? 'normal' : arm as 'writer' | 'reader'));
+            results.push(await runAgent(taskRoot, output, `${task.id}-${arm}`, task, arm.startsWith('normal') ? 'normal' : arm as 'writer' | 'reader', values.delivery));
             await fs.writeFile(path.join(output, 'results.json'), JSON.stringify({ manifest, results }, null, 2), { mode: 0o600 });
         }
     }

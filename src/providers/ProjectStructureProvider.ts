@@ -52,8 +52,8 @@ export class ProjectStructureProvider implements vscode.TreeDataProvider<FileIte
                 const aIsDir = fs.statSync(aPath).isDirectory();
                 const bIsDir = fs.statSync(bPath).isDirectory();
 
-                if (aIsDir && !bIsDir) return -1;
-                if (!aIsDir && bIsDir) return 1;
+                if (aIsDir && !bIsDir) {return -1;}
+                if (!aIsDir && bIsDir) {return 1;}
                 return a.toLowerCase().localeCompare(b.toLowerCase());
             });
 
@@ -313,7 +313,7 @@ export class FileItem extends vscode.TreeItem {
     }
 
     private _formatFileSize(bytes: number): string {
-        if (bytes === 0) return '0 B';
+        if (bytes === 0) {return '0 B';}
 
         const k = 1024;
         const sizes = ['B', 'KB', 'MB', 'GB'];

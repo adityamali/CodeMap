@@ -2,10 +2,11 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { digest, isMissing, publish, readJson, requireId, storageDirectory, uuidPattern } from './Store';
+import { digest, existingStorageDirectory, isMissing, publish, readJson, requireId, storageDirectory, uuidPattern } from './Store';
 
 export const evidenceSchema = z.object({ path: z.string().min(1).max(1000), hash: z.string().regex(/^[a-f0-9]{64}$/) });
-export const unitSchema = z.object({ key: z.string().max(1500), fingerprint: z.string(), sources: z.array(evidenceSchema) });
+export const unitSchema = z.object({ key: z.string().max(1500), fingerprint: z.string(), sources: z.array(evidenceSchema),
+    indexRevision: z.string().optional() });
 export type ReceiptUnit = z.infer<typeof unitSchema>;
 export interface ContextUnit extends ReceiptUnit { text: string }
 const sessionSchema = z.object({ version: z.literal(1), id: z.string().uuid(), agent: z.string().min(1).max(100), root: z.string(), created: z.number() });
@@ -28,9 +29,11 @@ export class Sessions {
 
     async session(id: string) {
         requireId(id);
-        const directory = await storageDirectory(this.root, 'sessions', id);
-        let meta;
-        try { meta = sessionSchema.parse(await readJson(path.join(directory, 'meta.json'))); }
+        let directory, meta;
+        try {
+            directory = await existingStorageDirectory(this.root, 'sessions', id);
+            meta = sessionSchema.parse(await readJson(path.join(directory, 'meta.json')));
+        }
         catch (error) { if (isMissing(error)) { throw new Error('Unknown session; open a new session'); } throw error; }
         if (meta.id !== id || meta.root !== await fs.realpath(this.root) || Date.now() - meta.created > 24 * 60 * 60 * 1000) {
             throw new Error('Session expired or belongs to another project location; open a new session');
@@ -68,7 +71,7 @@ export class Sessions {
         const count = (await fs.readdir(directory)).filter(name => uuidPattern.test(name.replace(/\.json$/, ''))).length;
         if (count >= 256) { throw new Error('Session receipt limit reached; reset the session'); }
         await publish(path.join(directory, `${receiptId}.json`), { version: 1, id: receiptId, sessionId: id,
-            units: units.map(({ key, fingerprint, sources }) => ({ key, fingerprint, sources })), invalidated, created: Date.now() });
+            units: units.map(({ key, fingerprint, sources, indexRevision }) => ({ key, fingerprint, sources, indexRevision })), invalidated, created: Date.now() });
         return receiptId;
     }
 

@@ -4,4 +4,6 @@ Implemented: JS/TS + Markdown context snapshot, hash-based parse reuse, path-bas
 
 Implemented next stage: explicit session receipts/deltas, cross-process shared memory with source hashes and revision conflicts, and a live agent benchmark with evidence checks and provider usage counters.
 
-Next: reduce agent round trips based on benchmark results, add change-impact/test retrieval, richer semantic resolution, and scalable incremental storage. Full priorities and correctness requirements are in [docs/agent-context.md](docs/agent-context.md).
+Implemented: batched queries/ranges, initial session creation with retrieval, source evidence beside shared memory and a compact MCP interface.
+
+Next: validate total token usage on broader tasks, add change-impact/test retrieval, richer semantic resolution, and scalable incremental storage. Full priorities and correctness requirements are in [docs/agent-context.md](docs/agent-context.md).

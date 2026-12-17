@@ -1,0 +1,570 @@
+{
+  "date": "2026-12-10",
+  "label": "Connected agents · automatic MCP context, no prepared briefs",
+  "agent": "codex-cli 0.172.0",
+  "model": "Codex CLI default; same binary and flags for every run; not overridden",
+  "delivery": "mcp",
+  "preparedContextInjected": false,
+  "protocol": "Independent fresh sessions on identical copied files; normal1/normal2 versus CodeMap writer/reader. Writer cost is included in the two-agent comparison. All answers require literal implementation evidence. Only the local memory tool is explicitly approved for writes; repository shell access stays read-only.",
+  "sourceDigest": "bdb390b8286cd5a37124e40d9fac32ed3707c8c8ca6ba9369f64efa1a8e6f182",
+  "runtimeDigest": "ab0c8f74f40b98a2a2b18385f5a0adb447843b1fe80e3f4a24ee006ebb654b25",
+  "comparisons": [
+    {
+      "task": "cache",
+      "comparable": true,
+      "normalTokens": 227232,
+      "contextTokens": 201861,
+      "reductionPercent": 11.17,
+      "factor": 1.126
+    },
+    {
+      "task": "privacy",
+      "comparable": true,
+      "normalTokens": 232027,
+      "contextTokens": 191939,
+      "reductionPercent": 17.28,
+      "factor": 1.209
+    },
+    {
+      "task": "sharing",
+      "comparable": true,
+      "normalTokens": 249661,
+      "contextTokens": 202548,
+      "reductionPercent": 18.87,
+      "factor": 1.233
+    }
+  ],
+  "totals": {
+    "normalTokens": 708920,
+    "contextTokens": 596348,
+    "reductionPercent": 15.88,
+    "normalToolCalls": 41,
+    "contextToolCalls": 9
+  },
+  "allPassed": true,
+  "runs": [
+    {
+      "task": "cache",
+      "name": "cache-normal1",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 109532,
+        "cached_input_tokens": 103424,
+        "output_tokens": 1948,
+        "reasoning_output_tokens": 117
+      },
+      "totalTokens": 111480,
+      "toolCalls": 6,
+      "wallMs": 54452,
+      "checks": [
+        {
+          "id": "hash_reuse",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "dependencies",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "atomic_index",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "cache",
+      "name": "cache-writer",
+      "mode": "writer",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 115949,
+        "cached_input_tokens": 97280,
+        "output_tokens": 1498,
+        "reasoning_output_tokens": 79
+      },
+      "totalTokens": 117447,
+      "toolCalls": 2,
+      "wallMs": 47177,
+      "checks": [
+        {
+          "id": "hash_reuse",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "dependencies",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "atomic_index",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        },
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "task": "cache",
+      "name": "cache-normal2",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 114534,
+        "cached_input_tokens": 82816,
+        "output_tokens": 1218,
+        "reasoning_output_tokens": 71
+      },
+      "totalTokens": 115752,
+      "toolCalls": 6,
+      "wallMs": 37405,
+      "checks": [
+        {
+          "id": "hash_reuse",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "dependencies",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "atomic_index",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "cache",
+      "name": "cache-reader",
+      "mode": "reader",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 83166,
+        "cached_input_tokens": 51456,
+        "output_tokens": 1248,
+        "reasoning_output_tokens": 39
+      },
+      "totalTokens": 84414,
+      "toolCalls": 1,
+      "wallMs": 38320,
+      "checks": [
+        {
+          "id": "hash_reuse",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "dependencies",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "atomic_index",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": true,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-writer",
+      "mode": "writer",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 110241,
+        "cached_input_tokens": 80768,
+        "output_tokens": 871,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 111112,
+      "toolCalls": 2,
+      "wallMs": 30417,
+      "checks": [
+        {
+          "id": "indexed_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "safe_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "fresh_source",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        },
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-normal1",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 113969,
+        "cached_input_tokens": 107008,
+        "output_tokens": 1026,
+        "reasoning_output_tokens": 9
+      },
+      "totalTokens": 114995,
+      "toolCalls": 7,
+      "wallMs": 32969,
+      "checks": [
+        {
+          "id": "indexed_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "safe_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "fresh_source",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-reader",
+      "mode": "reader",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 80124,
+        "cached_input_tokens": 75904,
+        "output_tokens": 703,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 80827,
+      "toolCalls": 1,
+      "wallMs": 27342,
+      "checks": [
+        {
+          "id": "indexed_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "safe_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "fresh_source",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": true,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "task": "privacy",
+      "name": "privacy-normal2",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 116061,
+        "cached_input_tokens": 98048,
+        "output_tokens": 971,
+        "reasoning_output_tokens": 0
+      },
+      "totalTokens": 117032,
+      "toolCalls": 6,
+      "wallMs": 36239,
+      "checks": [
+        {
+          "id": "indexed_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "safe_path",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "fresh_source",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-normal1",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 119960,
+        "cached_input_tokens": 99584,
+        "output_tokens": 1575,
+        "reasoning_output_tokens": 50
+      },
+      "totalTokens": 121535,
+      "toolCalls": 8,
+      "wallMs": 45749,
+      "checks": [
+        {
+          "id": "explicit_ack",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "memory_freshness",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "write_conflict",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-writer",
+      "mode": "writer",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 116494,
+        "cached_input_tokens": 84096,
+        "output_tokens": 1193,
+        "reasoning_output_tokens": 234
+      },
+      "totalTokens": 117687,
+      "toolCalls": 2,
+      "wallMs": 38310,
+      "checks": [
+        {
+          "id": "explicit_ack",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "memory_freshness",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "write_conflict",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": true,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        },
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-normal2",
+      "mode": "normal",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 126139,
+        "cached_input_tokens": 90240,
+        "output_tokens": 1987,
+        "reasoning_output_tokens": 99
+      },
+      "totalTokens": 128126,
+      "toolCalls": 8,
+      "wallMs": 53447,
+      "checks": [
+        {
+          "id": "explicit_ack",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "memory_freshness",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "write_conflict",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": false,
+      "mcpCalls": []
+    },
+    {
+      "task": "sharing",
+      "name": "sharing-reader",
+      "mode": "reader",
+      "passed": true,
+      "usageReported": true,
+      "usage": {
+        "input_tokens": 83856,
+        "cached_input_tokens": 74368,
+        "output_tokens": 1005,
+        "reasoning_output_tokens": 52
+      },
+      "totalTokens": 84861,
+      "toolCalls": 1,
+      "wallMs": 32412,
+      "checks": [
+        {
+          "id": "explicit_ack",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "memory_freshness",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        },
+        {
+          "id": "write_conflict",
+          "passed": true,
+          "reason": "literal source evidence and claim keywords match"
+        }
+      ],
+      "handoff": true,
+      "memoryRead": true,
+      "mcpCalls": [
+        {
+          "tool": "codemap_context",
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "controlledDelta": {
+    "firstResponseBytes": 4793,
+    "fullyAcknowledgedRepeatBytes": 306,
+    "remainingItems": 0,
+    "note": "Response bytes only; includes neither ack calls nor model/tool overhead. Not actual agent token savings."
+  },
+  "previousMcpIteration": {
+    "artifactDirectory": ".codemap/benchmarks/connected-mcp-v7",
+    "comparisons": [
+      {
+        "task": "cache",
+        "comparable": true,
+        "normalTokens": 255291,
+        "contextTokens": 188602,
+        "reductionPercent": 26.12,
+        "factor": 1.354
+      },
+      {
+        "task": "privacy",
+        "comparable": true,
+        "normalTokens": 203550,
+        "contextTokens": 198833,
+        "reductionPercent": 2.32,
+        "factor": 1.024
+      },
+      {
+        "task": "sharing",
+        "comparable": true,
+        "normalTokens": 249536,
+        "contextTokens": 277037,
+        "reductionPercent": -11.02,
+        "factor": 0.901
+      }
+    ],
+    "totals": {
+      "normalTokens": 708377,
+      "contextTokens": 664472,
+      "reductionPercent": 6.2
+    }
+  },
+  "preparedBriefReport": "agent-benchmark-batched-results.json",
+  "artifactDirectory": ".codemap/benchmarks/connected-mcp-v8",
+  "limits": [
+    "One run per task/arm; small repository navigation tasks, not edits or a statistical performance claim. Token counts come from turn.completed; cached tokens are reported separately, not subtracted. No dollar-cost claim. Source-evidence checks are necessary but not a complete semantic proof.",
+    "Three navigation tasks on CodeMap itself, used during tuning, with one sample per arm. No held-out repository or code-edit evaluation.",
+    "All provider input/output usage is counted, including cached inputs, MCP/tool overhead, source verification, and memory authoring. No billing claim.",
+    "Automatic tool selection depends on the client loading MCP instructions, trusting the project and approving the server. No universal or many-fold savings guarantee.",
+    "Development and benchmark rerun costs are not amortized into per-task totals. Earlier raw runs, including regressions and incomplete attempts, remain available."
+  ]
+}

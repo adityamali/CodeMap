@@ -2,8 +2,6 @@ out
 .codemap/
 dist
 node_modules
-desktop-dist/
-release/
 test-results/
 playwright-report/
 .vscode-test/

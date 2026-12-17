@@ -164,7 +164,7 @@ function registerCommands(
                     );
 
                     if (response === 'Configure') {
-                        await vscode.commands.executeCommand('architectureVisualizer.authenticate');
+                        await vscode.commands.executeCommand('codemap.authenticate');
                         return;
                     }
                     return;
