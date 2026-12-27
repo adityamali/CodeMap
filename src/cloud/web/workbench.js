@@ -1574,7 +1574,7 @@ function showGraph(type) {
     for (const id of ['zoom-out', 'zoom-reset', 'zoom-in', 'back']) { byId(id).hidden = !dependencies && type !== 'network'; }
     byId('diagram-frame').scrollTo(0, 0);
     byId('graph-legend').textContent = {
-        network: 'Blue → used by · Mint → imports', dependencies: '→  Static import', folders: 'Area by file count · Select to explore', languages: 'Select a language to filter files'
+        network: 'Nearer / thicker = stronger connection · Shared connections cluster · Blue → used by · Mint → imports', dependencies: '→  Static import', folders: 'Area by file count · Select to explore', languages: 'Select a language to filter files'
     }[type];
     if (type === 'folders') { void views.folder(); }
     if (type === 'languages') { views.languages(currentMap); }

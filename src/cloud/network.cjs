@@ -5,22 +5,87 @@ const palette = ['#369dff', '#ac86ff', '#42ddbb', '#ffae56', '#fa789f', '#42d8ff
 
 function topology({ paths, imports }) {
     const groups = new Map();
-    const nodes = paths.map(path => {
+    const nodes = paths.map((path, id) => {
         const folder = path.includes('/') ? path.split('/')[0] : 'Root';
         if (!groups.has(folder)) { groups.set(folder, palette[groups.size % palette.length]); }
-        return { path, name: path.split('/').pop(), color: groups.get(folder), neighbors: new Set() };
+        return { id, path, name: path.split('/').pop(), color: groups.get(folder), neighbors: new Set(), incoming: 0, outgoing: 0, edges: [], related: [] };
     });
     const links = [];
     imports.forEach((targets, from) => {
         for (const to of targets) {
             const source = nodes[from], target = nodes[to];
-            source.neighbors.add(target);
-            target.neighbors.add(source);
-            links.push({ source, target });
+            source.outgoing++; target.incoming++;
+            if (source !== target) {
+                source.neighbors.add(target);
+                target.neighbors.add(source);
+            }
+            const edge = { source, target };
+            links.push(edge); source.edges.push(edge);
+            if (target !== source) { target.edges.push(edge); }
         }
     });
     for (const node of nodes) { node.radius = Math.min(18, 5 + Math.sqrt(node.neighbors.size) * 2.7); }
-    return { nodes, links, groups };
+    const layoutLinks = relationshipLinks(nodes, links);
+    return { nodes, links, layoutLinks, groups };
+}
+
+// Shared neighbors describe structural affinity, not an additional import.
+// Ignore broad hubs when discovering pairs: importing one ubiquitous utility
+// should not create a clique, or quadratic work, across the repository.
+function relationshipLinks(nodes, links) {
+    const outgoing = new Map(nodes.map(node => [node, new Set()]));
+    for (const { source, target } of links) { outgoing.get(source).add(target); }
+    const overlap = (a, b) => {
+        let shared = 0;
+        const smaller = a.neighbors.size < b.neighbors.size ? a : b;
+        const larger = smaller === a ? b : a;
+        for (const neighbor of smaller.neighbors) {
+            if (larger.neighbors.has(neighbor)) { shared++; }
+        }
+        const direct = a.neighbors.has(b) ? 2 : 0;
+        return shared / Math.max(1, a.neighbors.size + b.neighbors.size - direct - shared);
+    };
+    const layoutLinks = [];
+    const pairs = new Set();
+    const add = (source, target, affinity) => {
+        const key = Math.min(source.id, target.id) + ':' + Math.max(source.id, target.id);
+        if (source === target || pairs.has(key)) { return; }
+        pairs.add(key);
+        layoutLinks.push({ source, target, affinity });
+        source.related.push({ node: target, affinity });
+        target.related.push({ node: source, affinity });
+    };
+    for (const edge of links) {
+        edge.affinity = .55 + .3 * overlap(edge.source, edge.target) +
+            (outgoing.get(edge.target).has(edge.source) ? .15 : 0);
+        add(edge.source, edge.target, edge.affinity);
+    }
+    for (const node of nodes) {
+        // Bound candidate discovery even for a node importing many small modules.
+        const candidates = new Set();
+        for (const neighbor of [...node.neighbors].slice(0, 32)) {
+            if (neighbor.neighbors.size > 32) { continue; }
+            for (const other of neighbor.neighbors) {
+                if (other !== node && !node.neighbors.has(other)) { candidates.add(other); }
+            }
+        }
+        const closest = [...candidates].map(other => ({ node: other, affinity: .45 * overlap(node, other) }))
+            .filter(other => other.affinity >= .15)
+            .sort((a, b) => b.affinity - a.affinity || a.node.id - b.node.id).slice(0, 4);
+        for (const other of closest) { add(node, other.node, other.affinity); }
+    }
+    for (const node of nodes) { node.related.sort((a, b) => b.affinity - a.affinity || a.node.id - b.node.id); }
+    return layoutLinks;
+}
+
+function relationshipSimulation(nodes, layoutLinks) {
+    return forceSimulation(nodes)
+        .force('links', forceLink(layoutLinks).distance(edge => 190 - 120 * edge.affinity)
+            .strength(edge => .12 + .65 * edge.affinity))
+        .force('charge', forceManyBody().strength(-650).distanceMax(600))
+        .force('avoid', forceCollide(43))
+        .force('x', forceX().strength(.035)).force('y', forceY().strength(.035))
+        .alphaDecay(.075).stop();
 }
 
 function filterGraph(data, folder, language) {
@@ -136,17 +201,20 @@ function network({ search, folder, language, find, announce, canvas, legend, sta
                 node.py = node.y * scale + dy;
             }
             // Batch ordinary edges. Draw highlighted, directed links over them.
-            ctx.beginPath();
-            for (const {source, target} of links) {
-                ctx.moveTo(source.px, source.py);
-                ctx.lineTo(target.px, target.py);
+            // Three batches retain cheap canvas drawing while showing affinity.
+            for (let band = 0; band < 3; band++) {
+                ctx.beginPath();
+                for (const {source, target, affinity} of links) {
+                    if (Math.min(2, Math.floor((affinity - .55) * 7)) !== band) { continue; }
+                    ctx.moveTo(source.px, source.py);
+                    ctx.lineTo(target.px, target.py);
+                }
+                ctx.strokeStyle = links.length > 500 ? ['#42628a55', '#5e8abb77', '#88b9dfaa'][band] : ['#486b97', '#6996bf', '#88b9df'][band];
+                ctx.lineWidth = .8 + band * .8;
+                ctx.stroke();
             }
-            ctx.strokeStyle = links.length > 500 ? '#42628a55' : '#486b97';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.lineWidth = 1.55;
-            for (const {source, target} of links) {
-                if (source !== focus && target !== focus && links.length > 100) { continue; }
+            for (const {source, target, affinity} of (links.length > 100 ? focus?.edges ?? [] : links)) {
+                ctx.lineWidth = 1 + (affinity - .55) * 5;
                 const angle = Math.atan2(target.py - source.py, target.px - source.px);
                 const c = Math.cos(angle), s = Math.sin(angle);
                 const x = target.px - (radius(target) + 3) * c, y = target.py - (radius(target) + 3) * s;
@@ -207,8 +275,14 @@ function network({ search, folder, language, find, announce, canvas, legend, sta
             }
         });
     }
+    function describe(node) {
+        return node.path + ' · Imports ' + node.outgoing +
+            ' · Imported by ' + node.incoming + ' in the visible graph.' +
+            (node.related.length ? ' Closest connections: ' + node.related.slice(0, 3).map(other => other.node.path).join(', ') + '.' : '');
+    }
     function select(path, reveal = false) {
         selected = nodes.find(n => n.path === path);
+        if (selected) { canvas.setAttribute('aria-label', describe(selected)); }
         if (selected && reveal && (selected.px < 10 || selected.py < 20 || selected.px > width-10 || selected.py > height-50)) {
             fitted = false;
             dx = width/2 - selected.x*scale; dy = height/2 - selected.y*scale;
@@ -269,24 +343,15 @@ function network({ search, folder, language, find, announce, canvas, legend, sta
             }
             if (!nodes.length) { return; }
             fitted = true;
-            // Large overviews use a stable, folder-ordered grid rather than
-            // repeatedly running a force solver on the browser thread.
+            simulation = relationshipSimulation(nodes, graph.layoutLinks);
+            // Bound solver work for large overviews while retaining relationship
+            // distances. Never leave a continuously running simulation behind.
             if (nodes.length > 1000 || links.length > 5000) {
-                const columns = Math.ceil(Math.sqrt(nodes.length));
-                nodes.forEach((node, index) => {
-                    node.x = index % columns * 115;
-                    node.y = Math.floor(index / columns) * 90;
-                });
+                simulation.tick(24);
                 select(current());
                 fit();
                 return;
             }
-            simulation = forceSimulation(nodes)
-                .force('links', forceLink(links).distance(110).strength(0.65))
-                .force('charge', forceManyBody().strength(-950).distanceMax(600))
-                .force('avoid', forceCollide(43))
-                .force('x', forceX().strength(.105)).force('y', forceY().strength(.1))
-                .alphaDecay(.075).stop();
             if (nodes.length <= 80) { simulation.tick(95); }
             else {
                 simulation.on('tick', () => fitted ? fit() : paint()).restart();
@@ -358,4 +423,4 @@ function network({ search, folder, language, find, announce, canvas, legend, sta
     });
     return { show, reset, select, zoom, fit };
 }
-module.exports = { network, topology, filterGraph };
+module.exports = { network, topology, filterGraph, relationshipSimulation };
