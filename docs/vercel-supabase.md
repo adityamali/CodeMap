@@ -14,7 +14,7 @@ Production variables live in Vercel as Secret values. Never commit credentials o
 
 The exact callbacks are https://codemap.netgarage.in/auth/callback and https://codemap.netgarage.in/github/ui/callback. GitHub installation setup returns to https://codemap.netgarage.in/github/ui/installed.
 
-The migration in supabase/migrations creates codemap_records with RLS enabled. Anonymous and authenticated browser roles have no table privileges or policies. Only the server key can read and mutate records. GitHub connection credentials retain the existing authenticated encryption implementation. Sessions, OAuth transactions, agent grants and repository registrations are shared across function instances. OAuth transactions are consumed atomically. Account updates use optimistic concurrency, and GitHub refreshes coordinate across instances.
+The first migration in supabase/migrations creates codemap_records with RLS enabled. Anonymous and authenticated browser roles have no table privileges or policies. Only the server key can read and mutate records. GitHub connection credentials retain the existing authenticated encryption implementation. Sessions, OAuth transactions, agent grants and repository registrations are shared across function instances. OAuth transactions are consumed atomically. Account updates use optimistic concurrency, and GitHub refreshes coordinate across instances.
 
 ## Runtime
 
@@ -46,3 +46,5 @@ Persistent-connection rollout validation passed 34 backend tests and 31 desktop/
 ### Sign-in and repository persistence
 
 CodeMap browser sessions still expire after eight hours. Expiry requires signing into CodeMap again; it does not remove the GitHub connection, enrolled repositories, or persisted snapshots. The file viewer distinguishes an expired CodeMap sign-in from GitHub reconnection and repository permission loss. Concurrent functions wait for token rotation instead of forcing a reconnect, and transient OAuth errors do not mark a saved connection revoked. No periodic GitHub keep-alive or paid scheduler is required for active-use refresh.
+
+Apply the audit migration after creating the records table. Follow [the operations guide](operations.md) for recovery, dedicated deployments, logging and releases.

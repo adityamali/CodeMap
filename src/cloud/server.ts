@@ -183,6 +183,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
     }
     const handle = async (request: IncomingMessage, response: ServerResponse) => {
         response.setHeader('Cache-Control', 'no-store');
+        if (env.CODEMAP_RELEASE?.match(/^[a-f0-9]{40}$/)) { response.setHeader('X-CodeMap-Release', env.CODEMAP_RELEASE); }
         const [pathname, search] = (request.url ?? '').split('?', 2);
         if (pathname === '/healthz' && request.method === 'GET') { return reply(response, 200, { status: 'ok' }); }
         if (env.SUPABASE_URL && enrollment && !pathname.startsWith('/auth/')) { await enrollment.refresh(); }
