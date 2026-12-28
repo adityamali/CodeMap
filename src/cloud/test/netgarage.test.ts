@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { NetGarageAuth } from '../NetGarageAuth';
 import { GitHubBrowser } from '../GitHubBrowser';
 import { GitHubApp } from '../github';
+import { createCloudServer } from '../server';
 import { Records } from '../Records';
 import { recordsDatabase } from './fixtures/records';
 import { Enrollment } from '../Enrollment';
@@ -20,7 +21,7 @@ const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const env = { NETGARAGE_AUTH_CLIENT_ID: 'codemap-test', NETGARAGE_AUTH_CLIENT_SECRET: 'test-server-secret', CODEMAP_PUBLIC_ORIGIN: origin };
 const cookie = (response: Response, part: string) => response.headers.getSetCookie().find(value => value.startsWith(part + '='))?.split(';')[0];
 
-async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>) {
+async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp = false) {
     const issuer = directoryDb ? 'https://org.example/oidc' : 'https://auth.netgarage.in/api/oidc';
     let exchanges = 0, githubExchanges = 0, refreshes = 0;
     let refreshGate: Promise<void> | undefined;
@@ -78,7 +79,13 @@ async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>) {
     await enrollment.enroll(1, 2, 'ghu_test');
     let github = GitHubBrowser.configure({ ...configuredEnv, CODEMAP_GITHUB_CLIENT_SECRET: 'github-secret', CODEMAP_GITHUB_APP_SLUG: 'codemap',
         CODEMAP_GITHUB_SELF_SERVICE: '1' }, 'github-client', enrollment, provider, () => 'ready', true, undefined, auth)!;
+    const root = path.join(directory, 'repo'), stateDir = path.join(directory, 'state');
+    if (fullApp) { await fs.mkdir(root); await fs.mkdir(stateDir); }
+    const cloud = fullApp ? await createCloudServer({ ...configuredEnv, CODEMAP_STATE_DIR: stateDir,
+        CODEMAP_WORKSPACES: JSON.stringify([{ id: 'private', root, token: 'a'.repeat(64) }]) },
+        { request: provider, assetsDir: path.resolve('src/cloud/web') }) : undefined;
     const server = createServer((request, response) => {
+        if (cloud) { void cloud.handleRequest(request, response).catch(() => { response.writeHead(500); response.end(); }); return; }
         const url = new URL(request.url!, origin);
         const pending = url.pathname.startsWith('/auth/') ? auth.handle(request, response, url.pathname, url.searchParams) :
             github.handle(request, response, url.pathname, url.searchParams);
@@ -330,4 +337,37 @@ test('customer OIDC rejects unprovisioned users and revokes browser and persiste
     await store.set('north', { ...policy, members: [] });
     assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
     assert.equal((await (await f.call('/auth/session', browser)).json()).user, undefined);
+});
+
+test('the workspace and every app asset require a session, including after logout and cached requests', async t => {
+    const f = await fixture(undefined, true); t.after(() => f.close());
+    for (const path of ['/', '/?workspace=private', '/index.html']) {
+        const response = await f.call(path);
+        assert.equal(response.status, 303);
+        assert.match(response.headers.get('location')!, /^\/auth\/login\?/);
+        assert.equal(await response.text(), '');
+    }
+    for (const path of ['/workbench.js', '/workbench.css', '/mobile.css']) {
+        const response = await f.call(path);
+        assert.equal(response.status, 401);
+        assert.equal((await response.json()).code, 'sign_in_required');
+        assert.match(response.headers.get('cache-control')!, /no-store/);
+    }
+    const login = await f.call('/auth/login?returnTo=https://evil.example');
+    assert.equal(login.status, 200);
+    assert.match(await login.text(), /Sign in or create an account/);
+    assert.equal((await f.call('/healthz')).status, 200);
+    const session = cookie(await (await f.login()).finish(), '__Host-codemap-session')!;
+    for (const path of ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css']) {
+        const response = await f.call(path, session);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('cache-control')!, /private, no-store/);
+        assert.match(response.headers.get('vary')!, /Cookie/);
+    }
+    assert.equal((await f.call('/auth/login', session)).status, 303);
+    assert.equal((await f.call('/auth/sign-out', session, 'POST', origin)).status, 200);
+    assert.equal((await f.call('/', session)).status, 303);
+    assert.equal((await f.call('/workbench.js', session)).status, 401);
+    assert.equal((await f.call('/%69ndex.html')).status, 404);
+    assert.equal((await f.call('/api/index')).status, 404);
 });
