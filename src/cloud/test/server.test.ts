@@ -89,6 +89,8 @@ test('cloud transport protects project source and preserves receipts and memory 
             const packet = await writer.callTool({ name: 'codemap_context', arguments: { query: 'workspace' } });
             assert.equal(packet.isError, undefined, toolText(packet));
             const context = JSON.parse(toolText(packet));
+            const pilot = await (await fetch(`${base}/workspaces/alpha/pilot`, { headers: { Authorization: `Bearer ${alpha.token}` } })).json();
+            assert.ok(pilot.agentVerifiedAt);
             assert.match(context.items.join(' '), /alpha-only/);
             assert.doesNotMatch(toolText(packet), /beta-only/);
             ({ sessionId, receipt } = context);
@@ -144,6 +146,39 @@ test('cloud configuration fails closed for duplicate credentials, overlapping so
     await assert.rejects(configure(alpha), /symlink/);
 });
 
+test('public assets negotiate gzip and revalidate while private data stays uncached', async t => {
+    const { env, state, cleanup } = await fixture();
+    t.after(cleanup);
+    const assetsDir = path.join(state, 'public');
+    await fs.mkdir(assetsDir);
+    const cssFile = path.join(assetsDir, 'workbench.css');
+    const css = '.example { color: #fff; }\n'.repeat(200);
+    await fs.writeFile(cssFile, css);
+    await withServer(env, async base => {
+        const url = base + '/workbench.css';
+        const raw = await fetch(url, { headers: { 'Accept-Encoding': 'identity' } });
+        assert.equal(await raw.text(), css);
+        const compressed = await fetch(url, { headers: { 'Accept-Encoding': 'gzip' } });
+        assert.equal(compressed.headers.get('content-encoding'), 'gzip');
+        assert.equal(await compressed.text(), css);
+        assert.ok(Number(compressed.headers.get('content-length')) < Buffer.byteLength(css));
+        assert.notEqual(raw.headers.get('etag'), compressed.headers.get('etag'));
+        assert.equal(compressed.headers.get('vary'), 'Accept-Encoding');
+        assert.match(compressed.headers.get('cache-control')!, /must-revalidate/);
+        const unchanged = await fetch(url, { headers: { 'Accept-Encoding': 'gzip', 'If-None-Match': 'W/' + compressed.headers.get('etag') } });
+        assert.equal(unchanged.status, 304);
+        assert.equal(await unchanged.text(), '');
+        assert.equal((await fetch(url, { headers: { 'Accept-Encoding': 'gzip;q=0' } })).headers.get('content-encoding'), null);
+        await fs.writeFile(cssFile, css + '.updated { display: block; }');
+        const changed = await fetch(url, { headers: { 'If-None-Match': raw.headers.get('etag')!, 'Accept-Encoding': 'identity' } });
+        assert.equal(changed.status, 200);
+        assert.match(await changed.text(), /updated/);
+        const denied = await fetch(base + '/workspaces/alpha/network', { headers: { 'If-None-Match': '*' } });
+        assert.equal(denied.status, 401);
+        assert.equal(denied.headers.get('cache-control'), 'no-store');
+    }, { assetsDir });
+});
+
 test('the graph workspace serves the sample UI and protects real maps and full source', async t => {
     const { alpha, beta, env, cleanup } = await fixture();
     t.after(cleanup);
@@ -154,6 +189,7 @@ test('the graph workspace serves the sample UI and protects real maps and full s
         assert.match(root.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
         assert.match(await root.text(), /Dependency graph/);
         assert.match((await fetch(`${base}/workbench.js`)).headers.get('content-type') ?? '', /javascript/);
+        assert.match((await fetch(`${base}/mobile.css`)).headers.get('content-type') ?? '', /text\/css/);
 
         const url = `${base}/workspaces/alpha/map?language=Python&q=build_order`;
         const headers = { Authorization: `Bearer ${alpha.token}` };
@@ -173,6 +209,43 @@ test('the graph workspace serves the sample UI and protects real maps and full s
             assert.equal((await fetch(base + '/workspaces/alpha/' + kind + '?revision=' + map.revision, { headers })).status, 409);
         }
     }, { assetsDir: path.resolve(__dirname, '../../../src/cloud/web') });
+});
+
+test('workspace maps, filters, networks and source views expose all supported language families', async t => {
+    const { alpha, env, cleanup } = await fixture();
+    t.after(cleanup);
+    const sources: Array<[string, string, string]> = [
+        ['app.js', 'JavaScript', 'export function run() {}'], ['app.tsx', 'TypeScript', 'export const App = () => <h1>Hello</h1>;'],
+        ['index.html', 'HTML', '<script src="./app.js"></script>'], ['style.css', 'CSS', '.app { color: red; }'],
+        ['schema.sql', 'SQL', 'CREATE TABLE users (id INT);'], ['app.py', 'Python', 'def run():\n    pass'],
+        ['App.java', 'Java', 'public class App {}'], ['run.sh', 'Shell', 'run() { echo hello; }'],
+        ['App.cs', 'C#', 'public class App {}'], ['app.cpp', 'C++', 'int main() { return 0; }'],
+        ['run.ps1', 'PowerShell', 'function Get-Value { return 1 }'], ['app.c', 'C', 'int main(void) { return 0; }'],
+        ['app.php', 'PHP', '<?php function run() {}'], ['app.go', 'Go', 'package main\nfunc main() {}'],
+        ['app.rs', 'Rust', 'pub fn run() {}'], ['App.kt', 'Kotlin', 'fun run() {}'],
+        ['App.vue', 'Vue', '<script setup>import "./app.js";</script>'], ['App.svelte', 'Svelte', '<h1>Hello</h1>'],
+        ['page.astro', 'Astro', '<h1>Hello</h1>'], ['Index.cshtml', 'Razor', '<h1>Hello</h1>']
+    ];
+    await Promise.all(sources.map(([name, , content]) => fs.writeFile(path.join(alpha.root, name), content)));
+    await withServer(env, async base => {
+        const headers = { Authorization: `Bearer ${alpha.token}` };
+        const get = async (route: string) => {
+            const response = await fetch(base + '/workspaces/alpha/' + route, { headers });
+            assert.equal(response.status, 200, route);
+            return response.json();
+        };
+        const network = await get('network');
+        for (const [name, language] of sources) {
+            const map = await get('map?' + new URLSearchParams({ language }));
+            assert.ok(map.files.some((file: { path: string; language: string }) => file.path === name && file.language === language), name);
+            assert.equal(network.languages[network.paths.indexOf(name)], language, name);
+            const source = await get('file?' + new URLSearchParams({ path: name }));
+            assert.equal(source.file.language, language, name);
+            assert.match(source.source, /1:/);
+        }
+        const html = network.paths.indexOf('index.html');
+        assert.deepEqual(network.imports[html].map((id: number) => network.paths[id]), ['app.js']);
+    });
 });
 
 test('the file explorer lists paginated folders and files with scoped language filters', async t => {
@@ -425,7 +498,7 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
     };
     await withServer(config, async base => {
         // Model an HTTPS reverse proxy forwarding the original Host over loopback HTTP.
-        const request = (route: string, { method = 'GET', headers = {} }: { method?: string; headers?: Record<string, string> } = {}) =>
+        const request = (route: string, { method = 'GET', headers = {}, body }: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
             new Promise<Response>((resolve, reject) => {
                 httpRequest(`${base}${route}`, { method, headers: { Host: 'codemap.example', ...headers } }, response => {
                     const resultHeaders = new Headers();
@@ -436,7 +509,7 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
                     response.on('data', chunk => chunks.push(chunk));
                     response.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: response.statusCode, headers: resultHeaders })));
                     response.on('error', reject);
-                }).on('error', reject).end();
+                }).on('error', reject).end(body);
             });
         const browser = (action: string, init?: Parameters<typeof request>[1]) => request(`/github/ui/${action}`, init);
         assert.equal((await fetch(`${base}/github/ui/session`)).status, 403);
@@ -486,6 +559,12 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
         }
         assert.equal(map?.status, 200);
         assert.equal((await map!.json()).entry, 'main.ts');
+        const pilotView = await (await request('/workspaces/gh-12-22/pilot', { headers })).json();
+        assert.equal(pilotView.canManage, false);
+        for (const resource of ['pilot', 'billing', 'execute']) {
+            assert.equal((await request('/workspaces/gh-12-22/' + resource, { method: 'POST', headers: {
+                ...headers, Origin: origin, 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
+        }
         assert.equal((await request('/workspaces/gh-12-22/mcp', { headers, method: 'POST' })).status, 401);
         assert.equal((await request('/workspaces/alpha/map', { headers })).status, 401);
         const dashboard = await (await browser('dashboard', { headers })).json();
@@ -503,6 +582,9 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
         assert.equal((await request('/workspaces/gh-12-22/mcp', { method: 'POST', headers: agentHeaders })).status, 401);
         assert.equal((await post('agent-create?workspace=gh-12-22&scope=memory-write')).status, 403);
         project.permissions.admin = true;
+        assert.equal((await (await request('/workspaces/gh-12-22/pilot', { headers })).json()).canManage, true);
+        assert.equal((await request('/workspaces/gh-12-22/pilot', { method: 'POST', headers: { ...headers, Origin: origin,
+            'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'component.save', data: { name: 'Service', root: '', owner: 'Team', docs: '', lifecycle: 'experimental' } }) })).status, 200);
         const second = await (await post('agent-create?workspace=gh-12-22&name=Helper&scope=memory-write')).json();
         const list = await (await browser('agents?workspace=gh-12-22', { headers })).json();
         assert.equal(list.agents.length, 1);
@@ -515,41 +597,4 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
             headers: { Authorization: 'Bearer ' + second.credential } })).status, 401);
         assert.equal((await request('/workspaces/gh-12-22/map', { headers })).status, 401);
     }, { request });
-});
-
-test('workspace maps, filters, networks and source views expose all supported language families', async t => {
-    const { alpha, env, cleanup } = await fixture();
-    t.after(cleanup);
-    const sources: Array<[string, string, string]> = [
-        ['app.js', 'JavaScript', 'export function run() {}'], ['app.tsx', 'TypeScript', 'export const App = () => <h1>Hello</h1>;'],
-        ['index.html', 'HTML', '<script src="./app.js"></script>'], ['style.css', 'CSS', '.app { color: red; }'],
-        ['schema.sql', 'SQL', 'CREATE TABLE users (id INT);'], ['app.py', 'Python', 'def run():\n    pass'],
-        ['App.java', 'Java', 'public class App {}'], ['run.sh', 'Shell', 'run() { echo hello; }'],
-        ['App.cs', 'C#', 'public class App {}'], ['app.cpp', 'C++', 'int main() { return 0; }'],
-        ['run.ps1', 'PowerShell', 'function Get-Value { return 1 }'], ['app.c', 'C', 'int main(void) { return 0; }'],
-        ['app.php', 'PHP', '<?php function run() {}'], ['app.go', 'Go', 'package main\nfunc main() {}'],
-        ['app.rs', 'Rust', 'pub fn run() {}'], ['App.kt', 'Kotlin', 'fun run() {}'],
-        ['App.vue', 'Vue', '<script setup>import "./app.js";</script>'], ['App.svelte', 'Svelte', '<h1>Hello</h1>'],
-        ['page.astro', 'Astro', '<h1>Hello</h1>'], ['Index.cshtml', 'Razor', '<h1>Hello</h1>']
-    ];
-    await Promise.all(sources.map(([name, , content]) => fs.writeFile(path.join(alpha.root, name), content)));
-    await withServer(env, async base => {
-        const headers = { Authorization: `Bearer ${alpha.token}` };
-        const get = async (route: string) => {
-            const response = await fetch(base + '/workspaces/alpha/' + route, { headers });
-            assert.equal(response.status, 200, route);
-            return response.json();
-        };
-        const network = await get('network');
-        for (const [name, language] of sources) {
-            const map = await get('map?' + new URLSearchParams({ language }));
-            assert.ok(map.files.some((file: { path: string; language: string }) => file.path === name && file.language === language), name);
-            assert.equal(network.languages[network.paths.indexOf(name)], language, name);
-            const source = await get('file?' + new URLSearchParams({ path: name }));
-            assert.equal(source.file.language, language, name);
-            assert.match(source.source, /1:/);
-        }
-        const html = network.paths.indexOf('index.html');
-        assert.deepEqual(network.imports[html].map((id: number) => network.paths[id]), ['app.js']);
-    });
 });

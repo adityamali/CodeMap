@@ -26,8 +26,8 @@ export function memoryPage(value: unknown, budget: number, cursor = 0): string {
 }
 
 export function createContextServer(index: ContextIndex, compact = false, {
-    autoSession = compact, graph = false, canWrite = () => true, principal
-}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string } = {}): McpServer {
+    autoSession = compact, graph = false, canWrite = () => true, principal, onContext
+}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string; onContext?: () => Promise<void> } = {}): McpServer {
     const server = new McpServer({ name: 'codemap', version: '0.0.11' }, { instructions: agentInstructions });
     const service = new ContextService(index, { principal, canWrite });
     const sessionId = z.string().uuid().optional().describe('Own returned session ID. Omit for a fresh conversation.');
@@ -70,7 +70,9 @@ export function createContextServer(index: ContextIndex, compact = false, {
             if (!sessionId && agent) { sessionId = (await service.sessions.open(agent)).sessionId; }
             return service.impact(impact, budget, sessionId);
         }
-        return service.context(query, budget, sessionId, { queries, ranges, evidence, agent });
+        const result = await service.context(query, budget, sessionId, { queries, ranges, evidence, agent });
+        await onContext?.();
+        return result;
     }));
     if (compact) { return server; }
     if (graph) {

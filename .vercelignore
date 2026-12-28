@@ -1,0 +1,11 @@
+.git
+node_modules
+out
+test-results
+playwright-report
+.codemap
+.env*
+docs
+media
+*.vsix
+.vscode

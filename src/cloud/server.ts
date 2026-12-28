@@ -14,9 +14,11 @@ import { ContextService } from '../context/ContextService';
 import { ImpactScopeError, impactSchema } from '../context/Impact';
 import { GitHubBrowser } from './GitHubBrowser';
 import { reply } from './http';
+import { Pilot, PilotError, pilotBody, importCoverage } from './Pilot';
+import { NetGarageAuth } from './NetGarageAuth';
 
 const slug = '[a-z0-9][a-z0-9-]{0,62}';
-const workspaceRoute = new RegExp(`^/workspaces/(${slug})/(mcp|status|map|network|file|impact|trace)$`);
+const workspaceRoute = new RegExp(`^/workspaces/(${slug})/(mcp|status|map|network|file|impact|trace|pilot|billing|execute)$`);
 const tokenPattern = /^[a-f0-9]{64}$/;
 const workspaceIdentity = z.object({
     id: z.string().regex(new RegExp(`^${slug}$`)),
@@ -91,7 +93,7 @@ async function loadWorkspaces(env: NodeJS.ProcessEnv, request: typeof fetch) {
             workspaces.set(workspace.id, { repository: new GitHubRepository(app!, workspace.github, repositoryState), credential });
         }
     }
-    const enrollment = selfService ? await Enrollment.open(app!, stateDir) : undefined;
+    const enrollment = selfService ? await Enrollment.open(app!, stateDir, env) : undefined;
     return { workspaces, enrollment, stateDir };
 }
 
@@ -101,8 +103,10 @@ function authenticated(request: IncomingMessage, workspace?: Workspace): workspa
 }
 
 export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { request = fetch, pollMs = 60_000,
-    assetsDir = path.join(__dirname, 'cloud-web') } = {}) {
+    assetsDir = path.join(__dirname, 'cloud-web'), waitUntil }: { request?: typeof fetch; pollMs?: number; assetsDir?: string;
+        waitUntil?: (job: Promise<void>) => void } = {}) {
     const { workspaces, enrollment, stateDir } = await loadWorkspaces(env, request);
+    const identity = await NetGarageAuth.configure(env, request);
     const clientId = env.CODEMAP_GITHUB_CLIENT_ID;
     if (enrollment && !clientId?.match(/^[a-zA-Z0-9_.-]{1,128}$/)) {
         throw new Error('CODEMAP_GITHUB_CLIENT_ID is required for GitHub user sign-in');
@@ -143,19 +147,43 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         }
         void drain();
     }
-    const indexWorkspace = (id: string, force = false) => {
+    const indexWorkspace = async (id: string, force = false) => {
         const repository = enrollment?.projects.get(id)?.repository;
         if (!repository || repository === syncing) { return 'running'; }
         if (syncQueue.has(repository)) { return 'queued'; }
-        if (force || !repository.status().revision) { repository.queue(); syncQueue.add(repository); void drain(); }
+        if (force || !repository.status().revision) { await repository.requestRefresh(); if (!env.VERCEL) { syncQueue.add(repository); void drain(); } }
         return repository.status().state;
     };
-    const githubBrowser = GitHubBrowser.configure(env, clientId, enrollment, request, indexWorkspace, !workspaces.size);
+    const githubBrowser = GitHubBrowser.configure(env, clientId, enrollment, request, indexWorkspace, !workspaces.size, async id => {
+        const repository = enrollment?.projects.get(id)?.repository;
+        if (!repository) { return; }
+        // The billing guard must also work when source synchronization has failed.
+        const service = new Pilot(new ContextIndex(repository.stateRoot, repository.stateRoot), id, env, request);
+        return service.disconnectBlocker();
+    }, identity);
     let inFlight = 0;
     let checkingAccess = 0;
+    const pilots = new Map<string, Promise<void>>();
+    async function pilot(index: ContextIndex, id: string) {
+        const service = new Pilot(index, id, env, request);
+        let value = pilots.get(index.stateRoot);
+        if (!value) {
+            value = service.recover();
+            pilots.set(index.stateRoot, value);
+            value.catch(() => { if (pilots.get(index.stateRoot) === value) { pilots.delete(index.stateRoot); } });
+        }
+        await value;
+        return service;
+    }
     const handle = async (request: IncomingMessage, response: ServerResponse) => {
         response.setHeader('Cache-Control', 'no-store');
+        if (env.VERCEL && enrollment) { await enrollment.refresh(); }
         const [pathname, search] = (request.url ?? '').split('?', 2);
+        if (pathname.startsWith('/auth/')) {
+            if (identity) { return identity.handle(request, response, pathname, new URLSearchParams(search)); }
+            if (pathname === '/auth/session' && request.method === 'GET') { return reply(response, 200, { enabled: false }); }
+            return reply(response, 503, { error: 'Account sign in is not configured on this deployment' });
+        }
         if (pathname.startsWith('/github/ui/')) {
             if (githubBrowser) { return githubBrowser.handle(request, response, pathname, new URLSearchParams(search)); }
             if (pathname === '/github/ui/session' && request.method === 'GET') { return reply(response, 200, { enabled: false }); }
@@ -163,14 +191,15 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         }
         const route = pathname.match(workspaceRoute);
         const action = route?.[2];
+        const pilotRoute = action === 'pilot' || action === 'billing' || action === 'execute';
         const browserRead = action === 'network' || action === 'map' || action === 'file' || action === 'impact' || action === 'trace';
-        const browserWorkspaceRead = browserRead || action === 'status';
+        const browserWorkspaceRead = browserRead || action === 'status' || pilotRoute;
         const origin = request.headers.origin;
         const sameHost = origin === `https://${request.headers.host}` || origin === `http://${request.headers.host}`;
         if ((origin !== undefined && (!browserWorkspaceRead || !sameHost)) || (browserWorkspaceRead && request.headers['sec-fetch-site'] === 'cross-site')) {
             return reply(response, 403, { error: 'Browser origins are not supported' });
         }
-        if (request.method === 'GET' && await serveWorkbenchAsset(pathname, assetsDir, response)) { return; }
+        if (request.method === 'GET' && await serveWorkbenchAsset(pathname, assetsDir, response, request)) { return; }
         if (request.url === '/healthz' && request.method === 'GET') {
             return reply(response, 200, { status: 'ok' });
         }
@@ -178,7 +207,8 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             pendingProbe ??= storageReady().finally(() => { pendingProbe = undefined; });
             const storage = await pendingProbe;
             const required = initialRepositories.map(repo => repo.status());
-            const optional = Array.from(enrollment?.projects.values() ?? [], project => project.repository.status());
+            const optional = await Promise.all(Array.from(enrollment?.projects.values() ?? [], project =>
+                project.repository.describe().catch(() => project.repository.status())));
             const ready = storage && required.every(repo => repo.revision);
             // One disconnected user repository must not take other tenants offline.
             const degraded = [...required, ...optional].some(repo => !repo.revision || repo.failure);
@@ -201,22 +231,31 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             const project = await enrollment.enroll(input.data.installationId, input.data.repository, githubToken).catch(() => null);
             if (project === null) { return reply(response, 503, { error: 'Repository enrollment is temporarily unavailable' }); }
             if (!project) { return reply(response, 403, { error: 'The GitHub user cannot read this installed repository' }); }
-            indexWorkspace(project.id);
+            await indexWorkspace(project.id);
             return reply(response, 200, { id: project.id, mcp: `/workspaces/${project.id}/mcp`, status: `/workspaces/${project.id}/status` });
         }
         if (!route) { return reply(response, 404, { error: 'Not found' }); }
 
         const workspace = workspaces.get(route[1]);
         const enrolled = enrollment?.projects.get(route[1]);
-        const sessionToken = browserWorkspaceRead && request.headers.authorization === undefined ? githubBrowser?.userToken(request) : undefined;
-        const token = githubToken ?? sessionToken;
+        let sessionToken: string | undefined;
+        try { sessionToken = browserWorkspaceRead && request.headers.authorization === undefined ? await githubBrowser?.userToken(request) : undefined; }
+        catch { return reply(response, 503, { error: 'GitHub connection refresh is temporarily unavailable. Try again shortly.' }); }
+        let token = githubToken ?? sessionToken;
         let grant: { principal: string; canWrite: () => boolean } | undefined;
         let allowed = authenticated(request, workspace);
         if (enrollment && enrolled && token) {
             if (checkingAccess >= 8) { return reply(response, 503, { error: 'CodeMap is busy checking repository access' }); }
             checkingAccess++;
             try {
-                const access = await enrollment.authorize(route[1], token).catch(() => null);
+                let access = await enrollment.authorize(route[1], token).catch(() => null);
+                // Another function can rotate a GitHub user token after this request
+                // read it. Retry against the latest saved connection before denying.
+                if (access === false && sessionToken && githubBrowser) {
+                    const latest = await githubBrowser.userToken(request, true).catch(() => null);
+                    if (latest === null) { return reply(response, 503, { error: 'GitHub authorization is being renewed. Try again shortly; your saved repository is retained.' }); }
+                    if (latest && latest !== token) { token = latest; access = await enrollment.authorize(route[1], latest).catch(() => null); }
+                }
                 if (access === null) { return reply(response, 503, { error: 'GitHub repository access could not be checked' }); }
                 allowed = access;
             } finally { checkingAccess--; }
@@ -229,28 +268,61 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         }
         if (!allowed) {
             response.setHeader('WWW-Authenticate', 'Bearer realm="CodeMap"');
+            if (enrolled && browserWorkspaceRead && request.headers.authorization === undefined && identity) {
+                const account = await identity.account(request);
+                if (!account) { return reply(response, 401, { code: 'sign_in_required', error: 'Your CodeMap session expired. Sign in again; your saved repositories and maps are kept.' }); }
+                if (!token) { return reply(response, 401, { code: 'github_reconnect_required', error: 'GitHub authorization needs reconnecting. Your saved repositories and maps are kept.' }); }
+                return reply(response, 403, { code: 'repository_access_required', error: 'GitHub no longer grants this account access to the repository. The saved map is retained; restore repository access to open it.' });
+            }
             return reply(response, 401, { error: 'Invalid workspace credentials' });
         }
         const status = action === 'status';
-        const method = action === 'mcp' ? 'POST' : 'GET';
-        if (request.method !== method) {
-            response.setHeader('Allow', method);
+        const method = action === 'mcp' || action === 'billing' || action === 'execute' ? 'POST' : 'GET';
+        if (request.method !== method && !(action === 'pilot' && request.method === 'POST')) {
+            response.setHeader('Allow', action === 'pilot' ? 'GET, POST' : method);
             return reply(response, 405, { error: 'Method not allowed' });
         }
         const repository = enrolled?.repository ?? (workspace && 'repository' in workspace ? workspace.repository : undefined);
+        if (env.VERCEL && repository) { await repository.ensure(shutdown.signal, waitUntil, status); }
         if (status) { return reply(response, 200, repository?.status() ?? { state: 'ready' }); }
         if (inFlight >= 8) {
             response.setHeader('Retry-After', '1');
             return reply(response, 503, { error: 'CodeMap is busy' });
         }
 
-        const checkout = repository ? repository.acquire() : workspace && 'index' in workspace ? { index: workspace.index, release() {} } : undefined;
+        const requestedRevision = browserRead ? new URLSearchParams(search).get('revision') ?? undefined : undefined;
+        const checkout = repository ? await repository.acquireRevision(requestedRevision) ?? repository.acquire() :
+            workspace && 'index' in workspace ? { index: workspace.index, release() {} } : undefined;
         if (!checkout) {
             response.setHeader('Retry-After', '60');
             return reply(response, 503, { error: 'No repository revision is currently available' });
         }
         inFlight++;
         try {
+            if (pilotRoute) {
+                try {
+                    const manage = !enrolled || !!(token && await enrollment!.isAdmin(route[1], token));
+                    if (request.method === 'POST' && !manage) { return reply(response, 403, { error: 'Repository administrator access is required' }); }
+                    const service = await pilot(checkout.index, route[1]);
+                    const snapshot = await checkout.index.refresh();
+                    if (request.method === 'GET') { return reply(response, 200, await service.view(snapshot, manage)); }
+                    const input = await pilotBody(request);
+                    const actor = enrolled ? (await githubBrowser?.userLogin(request)) ?? 'github-admin-token' : 'workspace-operator';
+                    if (action === 'execute') {
+                        const data = z.object({ id: z.string().uuid() }).strict().parse(input);
+                        return reply(response, 200, await service.dispatch(data.id, snapshot, actor));
+                    }
+                    if (action === 'billing') {
+                        const data = z.object({ action: z.enum(['refresh', 'checkout', 'portal', 'release']) }).strict().parse(input);
+                        return reply(response, 200, await service.billing(data.action, actor));
+                    }
+                    return reply(response, 200, await service.mutate(input, snapshot, actor));
+                } catch (error) {
+                    if (error instanceof PilotError) { return reply(response, error.status, { error: error.message }); }
+                    if (error instanceof z.ZodError) { return reply(response, 400, { error: error.issues.map(issue => issue.message).join('. ') }); }
+                    throw error;
+                }
+            }
             if (browserRead) {
                 const query = new URLSearchParams(search);
                 const snapshot = await checkout.index.refresh();
@@ -276,13 +348,14 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                 }
                 if (action === 'map') {
                     const map = workspaceMap(snapshot, query);
-                    return map ? reply(response, 200, map) : reply(response, 400, { error: 'Invalid file filter' });
+                    return map ? reply(response, 200, { ...map, importCoverage: importCoverage(snapshot), checkedAt: new Date().toISOString() }) : reply(response, 400, { error: 'Invalid file filter' });
                 }
                 const view = await workspaceFile(checkout.index, snapshot, query);
                 return reply(response, view.status, view.body);
             }
             const server = createContextServer(checkout.index, false, { autoSession: true, graph: true,
-                principal: grant?.principal, canWrite: grant?.canWrite ?? (() => !enrolled) });
+                principal: grant?.principal, canWrite: grant?.canWrite ?? (() => !enrolled),
+                onContext: async () => { await (await pilot(checkout.index, route[1])).agentVerified(); } });
             const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: 64 * 1024 });
             try {
                 await server.connect(transport);
@@ -304,9 +377,9 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             }
         });
     });
-    if (initialRepositories.length || enrollment) {
+    if (!env.VERCEL && (initialRepositories.length || enrollment)) {
         server.once('listening', poll);
         server.once('close', () => { shutdown.abort(); clearTimeout(timer); });
     }
-    return server;
+    return Object.assign(server, { handleRequest: handle });
 }
