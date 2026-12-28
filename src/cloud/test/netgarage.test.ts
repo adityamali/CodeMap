@@ -9,6 +9,8 @@ import * as path from 'node:path';
 import { NetGarageAuth } from '../NetGarageAuth';
 import { GitHubBrowser } from '../GitHubBrowser';
 import { GitHubApp } from '../github';
+import { Records } from '../Records';
+import { recordsDatabase } from './fixtures/records';
 import { Enrollment } from '../Enrollment';
 
 const issuer = 'https://auth.netgarage.in/api/oidc';
@@ -18,13 +20,15 @@ const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const env = { NETGARAGE_AUTH_CLIENT_ID: 'codemap-test', NETGARAGE_AUTH_CLIENT_SECRET: 'test-server-secret', CODEMAP_PUBLIC_ORIGIN: origin };
 const cookie = (response: Response, part: string) => response.headers.getSetCookie().find(value => value.startsWith(part + '='))?.split(';')[0];
 
-async function fixture() {
+async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>) {
+    const issuer = directoryDb ? 'https://org.example/oidc' : 'https://auth.netgarage.in/api/oidc';
     let exchanges = 0, githubExchanges = 0, refreshes = 0;
     let refreshGate: Promise<void> | undefined;
     let refreshReply: object | undefined;
     const codes = new Map<string, { nonce: string; challenge: string; subject: string; fault?: string }>();
     const provider: typeof fetch = async (input, init) => {
         const url = new URL(String(input));
+        if (directoryDb && url.origin === directoryDb.env.SUPABASE_URL) { return directoryDb.request(input, init); }
         if (url.pathname.endsWith('/.well-known/openid-configuration')) {
             return Response.json({ issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token',
                 userinfo_endpoint: issuer + '/userinfo', jwks_uri: issuer + '/jwks', response_types_supported: ['code'],
@@ -66,7 +70,8 @@ async function fixture() {
         throw new Error('Unexpected provider endpoint');
     };
     const directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'codemap-identity-')));
-    const configuredEnv = { ...env, CODEMAP_STATE_DIR: directory, CODEMAP_CONNECTIONS_KEY: 'a'.repeat(64) };
+    const configuredEnv = { ...env, ...(directoryDb ? { ...directoryDb.env, CODEMAP_ORGANIZATION: 'north',
+        CODEMAP_OIDC_ISSUER: issuer, CODEMAP_REQUIRE_AUTH: '1' } : {}), CODEMAP_STATE_DIR: directory, CODEMAP_CONNECTIONS_KEY: 'a'.repeat(64) };
     let auth = (await NetGarageAuth.configure(configuredEnv, provider))!;
     const app = new GitHubApp('1', String(keys.privateKey.export({ format: 'pem', type: 'pkcs8' })), provider);
     const enrollment = await Enrollment.open(app, directory);
@@ -303,4 +308,26 @@ test('legacy credentials upgrade in place, renew without a browser session and r
     assert.equal((await f.call('/github/ui/agent-revoke?workspace=gh-1-2&id=' + grant.id, browser, 'POST', origin)).status, 200,
         'Revocation works even when GitHub authorization needs reconnection');
     assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
+});
+
+test('customer OIDC rejects unprovisioned users and revokes browser and persistent agent access together', async t => {
+    const db = recordsDatabase(), store = new Records('organization-directory', db.env, db.request);
+    const policy = { issuer: 'https://org.example/oidc', teams: [{ name: 'ops', installations: [1] }],
+        members: [{ subject: 'alice', role: 'developer', generation: crypto.randomUUID(), teams: ['ops'] }] };
+    await store.set('north', policy);
+    const f = await fixture(db); t.after(() => f.close());
+    assert.equal((await (await f.login('unknown')).finish()).headers.get('location'), '/?auth=error');
+    const browser = cookie(await (await f.login()).finish(), '__Host-codemap-session')!;
+    assert.ok(browser);
+    const start = await f.call('/github/ui/sign-in', browser);
+    const state = new URL(start.headers.get('location')!).searchParams.get('state');
+    await f.call('/github/ui/callback?state=' + state + '&code=test', browser + '; ' + cookie(start, '__Host-codemap-github-state'));
+    const create = '/github/ui/agent-create?workspace=gh-1-2';
+    assert.equal((await f.call(create + '&scope=memory-write', browser, 'POST', origin)).status, 403);
+    assert.equal((await f.call('/github/ui/agents?workspace=gh-2-2', browser)).status, 403);
+    const grant = await (await f.call(create, browser, 'POST', origin)).json();
+    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential));
+    await store.set('north', { ...policy, members: [] });
+    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
+    assert.equal((await (await f.call('/auth/session', browser)).json()).user, undefined);
 });

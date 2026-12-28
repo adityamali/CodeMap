@@ -18,7 +18,7 @@ const oauthReply = z.object({ access_token: z.string().regex(githubUserToken), e
 
 interface Session { userId?: number; token: string; login: string; expires: number; identity?: string; account?: string; connection?: string }
 interface AgentGrant { workspace: string; login: string; token: string; expires?: number; name: string; write: boolean; lastUsed?: number;
-    identity?: string; account?: string; connection?: string; githubUserId?: number; persistent?: boolean; revoked?: boolean }
+    identity?: string; account?: string; connection?: string; generation?: string; githubUserId?: number; persistent?: boolean; revoked?: boolean }
 const usableGrant = (grant?: AgentGrant) => !!grant && !grant.revoked && (grant.persistent === true || (grant.expires ?? 0) > Date.now());
 interface Flow { verifier: string; expires: number; workspace?: string; identity?: string }
 
@@ -42,7 +42,18 @@ export class GitHubBrowser {
         const key = createHash('sha256').update(credential).digest('hex');
         const grant = await this.agents.get(key);
         if (!usableGrant(grant) || !grant || grant.workspace !== workspace) { return; }
+        const org = this.identity?.organization;
+        const membership = async () => {
+            if (!org || !grant.account) { return; }
+            const profile = await this.identity!.accounts.profile(grant.account);
+            if (profile?.issuer !== org.issuer) { return; }
+            return org.member(profile.sub);
+        };
         const valid = async () => {
+            if (org) {
+                const member = await membership();
+                if (!member?.allows(workspace) || member.role === 'viewer' || member.generation !== grant.generation) { return false; }
+            } else if (grant.generation) { return false; }
             const current = await this.agents.get(key);
             if (!usableGrant(current) || current?.account !== grant.account || current?.connection !== grant.connection) { return false; }
             if (!this.identity) { return !grant.persistent; }
@@ -58,7 +69,7 @@ export class GitHubBrowser {
         if (connection && (connection.needsReconnect || connection.expires <= Date.now())) { return; }
         const token = connection?.token ?? grant.token;
         if (!await this.enrollment.authorize(workspace, token) || !await valid()) { return; }
-        const write = grant.write && await this.enrollment.isAdmin(workspace, token);
+        const write = grant.write && (!org || (await membership())?.role === 'admin') && await this.enrollment.isAdmin(workspace, token);
         if (!await valid()) { return; }
         grant.lastUsed = Date.now();
         await this.agents.update(key, current => current ? { ...current, lastUsed: grant.lastUsed } : { ...grant, persistent: false, revoked: true, expires: 0 });
@@ -69,8 +80,8 @@ export class GitHubBrowser {
         private readonly enrollment: Enrollment, private readonly fetch: typeof globalThis.fetch,
         private readonly onConnect: (id: string, force?: boolean) => string | Promise<string>, private readonly browserOnly: boolean,
         private readonly beforeDisconnect?: (id: string) => Promise<string | undefined>, private readonly identity?: NetGarageAuth, private env: NodeJS.ProcessEnv = {}) {
-        this.flows = new Records<Flow>('github-flows', env);
-        this.sessions = new Records<Session>('github-sessions', env);
+        this.flows = new Records<Flow>('github-flows', env, fetch);
+        this.sessions = new Records<Session>('github-sessions', env, fetch);
         this.agents = new Records('agents', env, fetch, identity ? env.CODEMAP_STATE_DIR : undefined);
         this.callback = `${origin.origin}${prefix}/callback`;
         const cookiePrefix = origin.protocol === 'https:' ? '__Host-codemap' : 'codemap';
@@ -249,6 +260,17 @@ export class GitHubBrowser {
             return reply(response, 200, { signedOut: true });
         }
         const account = await this.identity?.account(request);
+        const org = this.identity?.organization;
+        const user = org && await this.identity!.user(request);
+        const member = user && await org!.member(user.sub);
+        if (org && action !== 'session') {
+            const workspace = query.get('workspace');
+            const denied = !member || (workspace !== null && !member.allows(workspace)) ||
+                (['disconnect', 'connect'].includes(action) && member.role !== 'admin') ||
+                (['reindex', 'agent-create', 'agent-renew'].includes(action) && member.role === 'viewer') ||
+                (action === 'agent-create' && query.get('scope') === 'memory-write' && member.role !== 'admin');
+            if (denied) { return reply(response, 403, { error: 'Organization access required' }); }
+        }
         // Owners can revoke even when GitHub is unavailable or needs reconnection.
         if (action === 'agent-revoke' && account) {
             const key = query.get('id') ?? '', workspace = query.get('workspace') ?? '';
@@ -272,7 +294,12 @@ export class GitHubBrowser {
             if (action === 'callback') { return await this.complete(request, response, query); }
             if (!session) { return reply(response, 401, { error: 'Sign in with GitHub to continue' }); }
             if (action === 'dashboard') {
-                return reply(response, 200, await this.enrollment.dashboard(session.token));
+                const dashboard = await this.enrollment.dashboard(session.token);
+                if (member) {
+                    dashboard.repositories = dashboard.repositories.filter(repo => member.allows(repo.id))
+                        .map(repo => ({ ...repo, admin: repo.admin && member.role === 'admin' }));
+                }
+                return reply(response, 200, dashboard);
             }
             if (action === 'disconnect') {
                 const id = query.get('workspace') ?? '';
@@ -308,7 +335,7 @@ export class GitHubBrowser {
                     const credential = 'cma_' + nonce();
                     const key = createHash('sha256').update(credential).digest('hex');
                     const persistent = !!(this.identity && session.account && session.connection && session.userId);
-                    await this.agents.set(key, { persistent, githubUserId: session.userId, name, write, workspace: id, login: session.login, token: session.account ? '' : session.token, expires: persistent ? undefined : session.expires,
+                    await this.agents.set(key, { generation: member?.generation, persistent, githubUserId: session.userId, name, write, workspace: id, login: session.login, token: session.account ? '' : session.token, expires: persistent ? undefined : session.expires,
                         identity: persistent ? undefined : session.identity, account: session.account, connection: session.connection });
                     return reply(response, 201, { credential, id: key, persistent, expires: persistent ? undefined : session.expires,
                         endpoint: this.origin.origin + '/workspaces/' + id + '/mcp' });
@@ -317,7 +344,7 @@ export class GitHubBrowser {
                 if (action === 'agent-renew') {
                     const key = query.get('id') ?? '';
                     const grant = await this.agents.get(key);
-                    if (!owned(grant) || grant!.workspace !== id || grant!.revoked || !session.account || !session.connection || !session.userId) {
+                    if (grant?.generation !== member?.generation || !owned(grant) || grant!.workspace !== id || grant!.revoked || !session.account || !session.connection || !session.userId) {
                         return reply(response, 404, { error: 'Connection unavailable. Create a new connection.' });
                     }
                     if (grant!.write && !await this.enrollment.isAdmin(id, session.token)) {
@@ -340,10 +367,15 @@ export class GitHubBrowser {
             }
             const page = positive.safeParse(query.get('page') ?? 1);
             if (!page.success) { return reply(response, 400, { error: 'Invalid page' }); }
-            if (action === 'installations') { return reply(response, 200, await this.enrollment.app.installations(session.token, page.data)); }
+            if (action === 'installations') {
+                const result = await this.enrollment.app.installations(session.token, page.data);
+                if (member) { result.installations = result.installations.filter(item => member.allows('gh-' + item.id + '-0')); }
+                return reply(response, 200, result);
+            }
             if (action !== 'repositories' && action !== 'connect') { return reply(response, 404, { error: 'Not found' }); }
             const installation = positive.safeParse(query.get('installationId'));
             if (!installation.success) { return reply(response, 400, { error: 'Choose a GitHub installation' }); }
+            if (member && !member.allows('gh-' + installation.data + '-0')) { return reply(response, 403, { error: 'Installation outside your teams' }); }
             if (action === 'repositories') {
                 const result = await this.enrollment.app.repositories(installation.data, session.token, page.data);
                 const repositories = result.repositories.map(repo => ({ ...repo, connected: this.enrollment.projects.has(`gh-${installation.data}-${repo.id}`) }));
