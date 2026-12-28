@@ -237,7 +237,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     function fit() {
         stopTravel();
         if (!width || !height || !nodes.length) { return; }
-        if (lanes && !nodes.some(n => n.fx != null)) { laneLayout(nodes, ranked[0], width, height); }
+        if (lanes && !nodes.some(n => n.fx !== null && n.fx !== undefined)) { laneLayout(nodes, ranked[0], width, height); }
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         for (const n of nodes) {
             x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x);
