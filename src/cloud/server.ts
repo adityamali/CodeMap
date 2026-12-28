@@ -14,6 +14,7 @@ import { ContextService } from '../context/ContextService';
 import { ImpactScopeError, impactSchema } from '../context/Impact';
 import { GitHubBrowser } from './GitHubBrowser';
 import { reply } from './http';
+import { AccessLog } from './AccessLog';
 import { sharedState } from './SharedState';
 import { Pilot, PilotError, pilotBody, importCoverage } from './Pilot';
 import { NetGarageAuth } from './NetGarageAuth';
@@ -108,7 +109,9 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         waitUntil?: (job: Promise<void>) => void } = {}) {
     const { workspaces, enrollment, stateDir } = await loadWorkspaces(env, request);
     const identity = await NetGarageAuth.configure(env, request);
+    const log = new AccessLog(env);
     const org = identity?.organization;
+    if (org) { await log.record(org.id, 'startup', 'server'); }
     if (org && (!enrollment || workspaces.size)) { throw new Error('Organization deployments require exclusively enrolled repositories'); }
     const clientId = env.CODEMAP_GITHUB_CLIENT_ID;
     if (enrollment && !clientId?.match(/^[a-zA-Z0-9_.-]{1,128}$/)) {
@@ -180,8 +183,9 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
     }
     const handle = async (request: IncomingMessage, response: ServerResponse) => {
         response.setHeader('Cache-Control', 'no-store');
-        if (env.VERCEL && enrollment) { await enrollment.refresh(); }
         const [pathname, search] = (request.url ?? '').split('?', 2);
+        if (pathname === '/healthz' && request.method === 'GET') { return reply(response, 200, { status: 'ok' }); }
+        if (env.SUPABASE_URL && enrollment && !pathname.startsWith('/auth/')) { await enrollment.refresh(); }
         if (pathname.startsWith('/auth/')) {
             if (identity) { return identity.handle(request, response, pathname, new URLSearchParams(search)); }
             if (pathname === '/auth/session' && request.method === 'GET') { return reply(response, 200, { enabled: false }); }
@@ -203,9 +207,6 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             return reply(response, 403, { error: 'Browser origins are not supported' });
         }
         if (request.method === 'GET' && await serveWorkbenchAsset(pathname, assetsDir, response, request)) { return; }
-        if (request.url === '/healthz' && request.method === 'GET') {
-            return reply(response, 200, { status: 'ok' });
-        }
         if (request.url === '/readyz' && request.method === 'GET') {
             pendingProbe ??= storageReady().finally(() => { pendingProbe = undefined; });
             const storage = await pendingProbe;
@@ -290,6 +291,12 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         if (request.method !== method && !(action === 'pilot' && request.method === 'POST')) {
             response.setHeader('Allow', action === 'pilot' ? 'GET, POST' : method);
             return reply(response, 405, { error: 'Method not allowed' });
+        }
+        const actorId = grant?.principal ?? (sessionToken ? (await identity?.account(request)) ?? 'github-session' :
+            'token-' + tokenHash(bearer!).toString('hex').slice(0, 16));
+        if (!await log.admit(route[1], request.method + ' ' + action, actorId)) {
+            response.setHeader('Retry-After', String(60 - Math.floor(Date.now() / 1000) % 60));
+            return reply(response, 429, { error: 'Workspace request limit reached' });
         }
         const repository = enrolled?.repository ?? (workspace && 'repository' in workspace ? workspace.repository : undefined);
         if (env.VERCEL && repository) { await repository.ensure(shutdown.signal, waitUntil, status); }

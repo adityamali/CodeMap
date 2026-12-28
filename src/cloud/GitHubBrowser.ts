@@ -1,3 +1,4 @@
+import { AccessLog } from './AccessLog';
 import { Records } from './Records';
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -251,6 +252,14 @@ export class GitHubBrowser {
         }
         if (action === 'sign-in') { return this.begin(request, response, query); }
         if (action === 'installed') { return this.redirect(response, '/?github=installed'); }
+        if (method === 'POST' && this.env.SUPABASE_URL) {
+            const actor = await this.identity?.account(request);
+            const target = query.get('workspace') ?? '';
+            if (actor) {
+                await new AccessLog(this.env, this.fetch).record(/^gh-\d{1,16}-\d{1,16}$/.test(target) ? target : 'account',
+                    'request.' + action, actor);
+            }
+        }
         if (action === 'sign-out') {
             const token = (await this.session(request))?.token;
             for (const [id, grant] of await this.agents.entries()) { if (grant.token === token) { await this.agents.delete(id); } }
