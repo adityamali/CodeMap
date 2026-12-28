@@ -108,6 +108,8 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         waitUntil?: (job: Promise<void>) => void } = {}) {
     const { workspaces, enrollment, stateDir } = await loadWorkspaces(env, request);
     const identity = await NetGarageAuth.configure(env, request);
+    const org = identity?.organization;
+    if (org && (!enrollment || workspaces.size)) { throw new Error('Organization deployments require exclusively enrolled repositories'); }
     const clientId = env.CODEMAP_GITHUB_CLIENT_ID;
     if (enrollment && !clientId?.match(/^[a-zA-Z0-9_.-]{1,128}$/)) {
         throw new Error('CODEMAP_GITHUB_CLIENT_ID is required for GitHub user sign-in');
@@ -219,6 +221,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             return reply(response, 200, { clientId });
         }
         const bearer = request.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+        if (org && bearer && !bearer.startsWith('cma_')) { return reply(response, 403, { error: 'Use an organization connection' }); }
         const githubToken = bearer && githubUserToken.test(bearer) ? bearer : undefined;
         if (enrollment && request.url?.split('?', 1)[0] === '/github/workspaces') {
             if (request.method !== 'POST') {
@@ -237,6 +240,11 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         }
         if (!route) { return reply(response, 404, { error: 'Not found' }); }
 
+        const user = org && !bearer && await identity!.user(request);
+        const member = user ? await org!.member(user.sub) : undefined;
+        if (org && !bearer && (!member?.allows(route[1]) || (pilotRoute && request.method === 'POST' && member.role !== 'admin'))) {
+            return reply(response, user ? 403 : 401, { error: 'Organization access required', code: user ? 'organization_access_required' : 'sign_in_required' });
+        }
         const workspace = workspaces.get(route[1]);
         const enrolled = enrollment?.projects.get(route[1]);
         let sessionToken: string | undefined;
@@ -302,7 +310,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         try {
             if (pilotRoute) {
                 try {
-                    const manage = !enrolled || !!(token && await enrollment!.isAdmin(route[1], token));
+                    const manage = (!member || member.role === 'admin') && (!enrolled || !!(token && await enrollment!.isAdmin(route[1], token)));
                     if (request.method === 'POST' && !manage) { return reply(response, 403, { error: 'Repository administrator access is required' }); }
                     const service = await pilot(checkout.index, route[1]);
                     const snapshot = await checkout.index.refresh();

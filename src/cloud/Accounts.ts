@@ -45,6 +45,10 @@ export class Accounts {
         }
         return store;
     }
+    async profile(id: string) {
+        const account = this.remote ? await this.remote.get(id) : this.records.get(id);
+        return account && { issuer: account.issuer, sub: account.sub };
+    }
     async withRefreshLock(id: string, operation: () => Promise<void>) {
         if (!this.refreshLocks) { return operation(); }
         const owner = randomUUID(), deadline = Date.now() + 15000;

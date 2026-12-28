@@ -1,9 +1,10 @@
+import { Organization } from './Organization';
 import { Records } from './Records';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { reply } from './http';
 import { Accounts } from './Accounts';
 
-const issuer = 'https://auth.netgarage.in/api/oidc';
+const defaultIssuer = 'https://auth.netgarage.in/api/oidc';
 const flowSeconds = 600;
 const sessionSeconds = 8 * 60 * 60;
 const noncePattern = /^[a-zA-Z0-9_-]{43}$/;
@@ -11,7 +12,7 @@ async function oidcClient() { return import(/* webpackMode: "eager" */ 'openid-c
 type Client = Awaited<ReturnType<typeof oidcClient>>;
 type Configuration = InstanceType<Client['Configuration']>;
 interface User { id: string; issuer: string; sub: string; name: string; email?: string; emailVerified: boolean }
-interface Session { user: User; expires: number }
+interface Session { generation?: string; user: User; expires: number }
 interface Flow { verifier: string; state: string; nonce: string; expires: number; returnTo: string; previous?: string }
 
 function cookieValue(request: IncomingMessage, name: string) {
@@ -27,11 +28,15 @@ export class NetGarageAuth {
     readonly callback: string;
     private pending?: Promise<Configuration>;
     private active = 0;
+    readonly organization?: Organization;
+    private readonly issuer: string;
 
     private constructor(readonly origin: URL, private clientId: string, private secret: string,
         private request: typeof fetch, private client: Client, readonly accounts: Accounts, private env: NodeJS.ProcessEnv) {
-        this.flows = new Records<Flow>('oidc-flows', env);
-        this.sessions = new Records<Session>('sessions', env);
+        this.issuer = env.CODEMAP_OIDC_ISSUER ?? defaultIssuer;
+        if (env.CODEMAP_ORGANIZATION !== undefined) { this.organization = new Organization(env, this.issuer, request); }
+        this.flows = new Records<Flow>('oidc-flows', env, request);
+        this.sessions = new Records<Session>('sessions', env, request);
         const prefix = origin.protocol === 'https:' ? '__Host-codemap-' : 'codemap-';
         this.sessionCookie = prefix + 'session';
         this.flowCookie = prefix + 'oidc-flow';
@@ -41,8 +46,17 @@ export class NetGarageAuth {
     static async configure(env: NodeJS.ProcessEnv, request = fetch) {
         const { NETGARAGE_AUTH_CLIENT_ID: id, NETGARAGE_AUTH_CLIENT_SECRET: secret, NETGARAGE_AUTH_ISSUER: configuredIssuer,
             CODEMAP_PUBLIC_ORIGIN: origin } = env;
+        if (env.CODEMAP_OIDC_ISSUER !== undefined) {
+            const url = new URL(env.CODEMAP_OIDC_ISSUER);
+            if (!env.CODEMAP_ORGANIZATION || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+                throw new Error('Custom identity providers require an HTTPS issuer and an organization directory');
+            }
+        }
+        if (env.CODEMAP_ORGANIZATION !== undefined && (!id || !secret || env.CODEMAP_REQUIRE_AUTH !== '1')) {
+            throw new Error('Organization deployments require product authentication');
+        }
         if (!id && !secret && !configuredIssuer && env.CODEMAP_REQUIRE_AUTH !== '1') { return; }
-        if (!id?.trim() || !secret?.trim() || !origin || (configuredIssuer && configuredIssuer !== issuer)) {
+        if (!id?.trim() || !secret?.trim() || !origin || (configuredIssuer && configuredIssuer !== defaultIssuer)) {
             throw new Error('NetGarage authentication requires a client ID, server secret, CODEMAP_PUBLIC_ORIGIN and the supported NetGarage issuer');
         }
         const url = new URL(origin);
@@ -51,16 +65,16 @@ export class NetGarageAuth {
             throw new Error('CODEMAP_PUBLIC_ORIGIN must be an HTTPS origin or an HTTP loopback origin');
         }
         if (!env.CODEMAP_STATE_DIR) { throw new Error('NetGarage accounts require CODEMAP_STATE_DIR'); }
-        return new NetGarageAuth(url, id, secret, request, await oidcClient(), await Accounts.open(env.CODEMAP_STATE_DIR, env.CODEMAP_CONNECTIONS_KEY, env), env);
+        return new NetGarageAuth(url, id, secret, request, await oidcClient(), await Accounts.open(env.CODEMAP_STATE_DIR, env.CODEMAP_CONNECTIONS_KEY, env, request), env);
     }
 
     private configuration() {
-        this.pending ??= this.client.discovery(new URL(issuer), this.clientId, { id_token_signed_response_alg: 'RS256' },
+        this.pending ??= this.client.discovery(new URL(this.issuer), this.clientId, { id_token_signed_response_alg: 'RS256' },
             this.client.ClientSecretBasic(this.secret), {
                 execute: [this.client.enableNonRepudiationChecks],
                 [this.client.customFetch]: (input, init) => {
                     const url = new URL(String(input));
-                    if (url.protocol !== 'https:' || url.origin !== new URL(issuer).origin) { throw new Error('Unexpected identity endpoint'); }
+                    if (url.protocol !== 'https:' || url.origin !== new URL(this.issuer).origin) { throw new Error('Unexpected identity endpoint'); }
                     return this.request(input, { ...init, body: init.body as BodyInit, redirect: 'error', signal: AbortSignal.timeout(10000) });
                 }
             }).catch(error => { this.pending = undefined; throw error; });
@@ -74,7 +88,11 @@ export class NetGarageAuth {
     }
     async isActive(id: string) {
         const session = await this.sessions.get(id);
-        if (session && session.expires > Date.now()) { return true; }
+        if (session && session.expires > Date.now() && session.user.issuer === this.issuer) {
+            if (!this.organization) { return !session.generation; }
+            const member = await this.organization.member(session.user.sub);
+            if (member && member.generation === session.generation) { return true; }
+        }
         if (session) { await this.sessions.delete(id); }
         return false;
     }
@@ -138,8 +156,11 @@ export class NetGarageAuth {
                 const currentUrl = new URL(this.callback); currentUrl.search = query.toString();
                 const tokens = await this.client.authorizationCodeGrant(config, currentUrl, { expectedState: flow.state, expectedNonce: flow.nonce,
                     pkceCodeVerifier: flow.verifier, idTokenExpected: true });
+                const issuer = this.issuer;
                 const claims = tokens.claims();
                 if (!claims?.sub || claims.iss !== issuer) { throw new Error('Identity missing'); }
+                const member = await this.organization?.member(claims.sub);
+                if (this.organization && !member) { throw new Error('Organization membership required'); }
                 const profile = await this.client.fetchUserInfo(config, tokens.access_token, claims.sub);
                 if (flow.previous !== await this.binding(request)) { throw new Error('Account changed'); }
                 await this.sessions.prune();
@@ -150,7 +171,7 @@ export class NetGarageAuth {
                 const user: User = { ...userProfile, id: await this.accounts.ensure(userProfile) };
                 if (flow.previous !== await this.binding(request)) { throw new Error('Account changed'); }
                 const previous = cookieValue(request, this.sessionCookie); if (previous) { await this.sessions.delete(previous); }
-                await this.sessions.set(id, { user, expires: Date.now() + sessionSeconds * 1000 });
+                await this.sessions.set(id, { user, generation: member?.generation, expires: Date.now() + sessionSeconds * 1000 });
                 return this.redirect(response, flow.returnTo, [clear, this.cookie(this.sessionCookie, id, sessionSeconds)]);
             } catch { return this.redirect(response, '/?auth=error', [clear]); }
         } catch { return reply(response, 503, { error: 'Sign in is temporarily unavailable. Please try again.' }); }
