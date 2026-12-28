@@ -10,3 +10,6 @@ playwright-report/
 *.vsix
 .vercel
 .env*
+
+supabase/.temp/
+.DS_Store

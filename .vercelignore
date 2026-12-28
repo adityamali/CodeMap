@@ -9,3 +9,7 @@ docs
 media
 *.vsix
 .vscode
+
+supabase/.temp
+.DS_Store
+dist
