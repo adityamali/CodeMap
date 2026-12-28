@@ -18,6 +18,7 @@ export function recordsDatabase() {
             return Response.json(entries.slice(offset, offset + Number(url.searchParams.get('limit') ?? entries.length)).map(([, row]) => structuredClone(row))); }
         if (method === 'DELETE') { for (const [id] of entries) { rows.delete(id); } return Response.json(entries.map(([, row]) => row)); }
         const row = JSON.parse(String(init?.body));
+        if (namespace === 'audit') { row.value.recordedAt = new Date().toISOString(); }
         if (Buffer.byteLength(JSON.stringify(row.value)) > 1048576) { return new Response('', { status: 413 }); }
         if (method === 'POST') {
             const id = namespace + ':' + row.key;

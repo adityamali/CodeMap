@@ -7,6 +7,9 @@ let pending: ReturnType<typeof createCloudServer> | undefined;
 export default async function handler(request: IncomingMessage, response: ServerResponse) {
     try {
         pending ??= (async () => {
+            if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY || process.env.CODEMAP_REQUIRE_AUTH !== '1') {
+                throw new Error('Hosted storage and authentication are mandatory');
+            }
             const directory = '/tmp/codemap';
             await fs.mkdir(directory, { recursive: true, mode: 0o700 });
             return createCloudServer({ ...process.env, CODEMAP_STATE_DIR: directory, VERCEL: '1', CODEMAP_WORKSPACES: '[]' }, { waitUntil });

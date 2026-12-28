@@ -38,3 +38,15 @@ test('hosted catalog rejects concurrent edits and survives process replacement',
     assert.equal((await pilot().view(snapshot, true)).components.length, 1);
     assert.equal((await pilot('gh-2-2').view(snapshot, true)).components.length, 0);
 });
+
+import { AccessLog } from '../AccessLog';
+test('workspace budgets span instances and audit failure blocks admission', async () => {
+    const db = recordsDatabase();
+    const log = () => new AccessLog({ ...db.env, CODEMAP_REQUESTS_PER_MINUTE: '2' }, db.request);
+    const requests = await Promise.all([1, 2, 3].map(() => log().admit('one', 'GET map', 'alice')));
+    assert.equal(requests.filter(Boolean).length, 2);
+    assert.equal(await log().admit('two', 'GET file', 'bob'), true);
+    assert.equal([...db.rows.values()].filter(row => row.namespace === 'audit').length, 3);
+    db.fail('audit');
+    await assert.rejects(log().admit('two', 'GET file', 'bob'));
+});

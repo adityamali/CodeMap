@@ -41,6 +41,10 @@ export class Records<T> {
         if (!result.ok) { throw new Error(`CodeMap persistence unavailable (${result.status})`); }
         return result.status === 204 ? [] : await result.json() as Array<{ key: string; value: T; revision: string }>;
     }
+    async insert(key: string, value: T): Promise<T> {
+        if (!this.remote) { throw new Error('Shared storage required'); }
+        return (await this.query('POST', '', { namespace: this.namespace, key, value, revision: randomUUID() }))[0].value;
+    }
     async get(key: string): Promise<T | undefined> {
         if (!this.remote) { await this.loadLocal(); return this.memory.get(key); }
         return (await this.query('GET', `&key=eq.${encodeURIComponent(key)}&select=value`))[0]?.value;
