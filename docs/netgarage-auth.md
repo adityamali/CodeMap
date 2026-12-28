@@ -111,3 +111,9 @@ Implementation follows the [NetGarage skill](/Users/adityamali/.agents/skills/ne
 ### NetGarage consent
 
 The hosted consent screen belongs to the provider. “Unverified” is the client registration verification status. Identity scopes request an account identifier, profile and email. Provider operators manage verified application status. First-party classification may enable additional organization policy, so treat it as a separate provider configuration change.
+
+### CodeMap trusted identity-only production setup
+
+CodeMap production was verified on 2026-12-28 as a trusted identity-only NetGarage client. It skips consent for the existing openid, profile and email scopes while preserving individual account sign-ups and the exact https://codemap.netgarage.in/auth/callback callback. GitHub repository permissions remain independently enforced.
+
+The provider support and activation scripts live in the Auth repository on branch codex/trusted-identity-only. The deployed provider code revision is 601fff9. See [the Auth preservation guide](https://github.com/Netgarage-Technologies/Auth/blob/codex/trusted-identity-only/docs/codemap-trust.md). Future Auth releases and restored databases must retain the identity_only schema and policy, plus CodeMap's existing registration. The provider's grant constraints enforce the identity-only scope boundary. A fresh Safari sign-in returned directly to the authenticated CodeMap dashboard, and anonymous requests still redirect to CodeMap's sign-in gate.
