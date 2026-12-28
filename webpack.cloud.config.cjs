@@ -7,7 +7,7 @@ const output = path.resolve(__dirname, 'dist');
 module.exports = [{
     target: 'node24',
     mode: 'production',
-    entry: { cloud: './src/cloud/main.ts', 'cloud-connect': './src/cloud/connect.ts' },
+    entry: { vercel: { import: './src/cloud/vercel.ts', library: { type: 'commonjs2' } }, cloud: './src/cloud/main.ts', 'cloud-connect': './src/cloud/connect.ts', 'cloud-runner': './src/cloud/runner-main.ts' },
     output: { path: output, filename: '[name].js' },
     resolve: { extensions: ['.ts', '.js'] },
     module: { rules: [{ test: /\.ts$/, exclude: /node_modules/, use: 'ts-loader' }] },

@@ -1,5 +1,7 @@
 import { promises as fs } from 'node:fs';
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import * as path from 'node:path';
 import { z } from 'zod';
 import { formatSource, importTargets, type ContextFile, type ContextIndex, type ContextSnapshot } from '../context/ContextIndex';
@@ -9,17 +11,50 @@ import { findImportPath, maxImportHops } from '../context/ImportPath';
 
 const assets = new Map([
     ['/', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
+    ['/mobile.css', { file: 'mobile.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.css', { file: 'workbench.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.js', { file: 'workbench.js', mime: 'text/javascript; charset=utf-8' }]
 ]);
 
-export async function serveWorkbenchAsset(url: string, directory: string, response: ServerResponse): Promise<boolean> {
+interface PublicAsset { stamp: string; contents: Buffer; compressed: Buffer; etag: string }
+const publicAssets = new Map<string, Promise<PublicAsset>>();
+
+export async function serveWorkbenchAsset(url: string, directory: string, response: ServerResponse, request?: IncomingMessage): Promise<boolean> {
     const asset = assets.get(url);
     if (!asset) { return false; }
-    const contents = await fs.readFile(path.join(directory, asset.file));
-    response.writeHead(200, { 'Content-Type': asset.mime, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
-    response.end(contents);
+    const file = path.join(directory, asset.file);
+    const stat = await fs.stat(file, { bigint: true });
+    const stamp = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}`;
+    let pending = publicAssets.get(file);
+    if (!pending || (await pending).stamp !== stamp) {
+        pending = fs.readFile(file).then(contents => ({ stamp, contents, compressed: gzipSync(contents),
+            etag: '"' + createHash('sha256').update(contents).digest('hex') + '"' }));
+        publicAssets.set(file, pending);
+        pending.catch(() => { if (publicAssets.get(file) === pending) { publicAssets.delete(file); } });
+    }
+    const value = await pending;
+    response.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    response.setHeader('Vary', 'Accept-Encoding');
+    response.setHeader('ETag', value.etag);
+    response.setHeader('Content-Type', asset.mime);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    const acceptsGzip = request?.headers['accept-encoding']?.split(',').some(encoding => {
+        const [name, ...parameters] = encoding.trim().split(';');
+        const quality = parameters.find(parameter => parameter.trim().startsWith('q='));
+        return name === 'gzip' && (!quality || Number(quality.trim().slice(2)) > 0);
+    });
+    const body = acceptsGzip && value.compressed.length < value.contents.length ? value.compressed : value.contents;
+    const etag = body === value.compressed ? value.etag.slice(0, -1) + '-gzip"' : value.etag;
+    response.setHeader('ETag', etag);
+    const candidates = request?.headers['if-none-match']?.split(',').map(tag => tag.trim().replace(/^W\//, '')) ?? [];
+    if (candidates.includes(etag) || candidates.includes('*')) {
+        response.writeHead(304); response.end(); return true;
+    }
+    if (body === value.compressed) { response.setHeader('Content-Encoding', 'gzip'); }
+    response.setHeader('Content-Length', body.length);
+    response.writeHead(200); response.end(body);
     return true;
 }
 
@@ -33,13 +68,21 @@ const traceRequest = z.object({ from: sourceRequest.shape.path, to: sourceReques
 const summarize = (file: ContextFile) => ({ path: file.path, language: languageOf(file.path), symbols: file.symbols.length });
 const pathOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
+type Network = { paths: string[]; imports: number[][]; languages: Array<ReturnType<typeof languageOf>> };
+const networks = new WeakMap<ContextFile[], Network>();
+
 // Keep topology independent of source paging and the per-file inspector link limit.
 export function workspaceNetwork(snapshot: ContextSnapshot) {
-    const paths = snapshot.files.map(file => file.path);
-    const ids = new Map(paths.map((name, index) => [name, index]));
-    const imports = snapshot.files.map(file => file.dependencies.map(target => ids.get(target))
-        .filter((id): id is number => id !== undefined));
-    return { revision: snapshot.revision, paths, imports, languages: paths.map(languageOf) };
+    let network = networks.get(snapshot.files);
+    if (!network) {
+        const paths = snapshot.files.map(file => file.path);
+        const ids = new Map(paths.map((name, index) => [name, index]));
+        const imports = snapshot.files.map(file => file.dependencies.map(target => ids.get(target))
+            .filter((id): id is number => id !== undefined));
+        network = { paths, imports, languages: paths.map(languageOf) };
+        networks.set(snapshot.files, network);
+    }
+    return { revision: snapshot.revision, ...network };
 }
 
 export function workspaceMap(snapshot: ContextSnapshot, query: URLSearchParams) {
