@@ -9,13 +9,17 @@ import { storageDirectory } from './Store';
 import { isScriptFile, languageOf } from './Languages';
 import { parseOtherSource } from './OtherParsers';
 import { getGoModule, otherImportResolver } from './OtherImports';
+import { parseScript } from './ScriptParser';
+import { parseSource } from './SourceParsers';
+import { sourceImportResolver } from './SourceImports';
 
 const symbolSchema = z.object({
     name: z.string(), kind: z.string(), signature: z.string(), exported: z.boolean(),
     start: z.number().int().positive(), end: z.number().int().positive()
 });
 const importSiteSchema = z.object({
-    specifier: z.string(), line: z.number().int().positive(), target: z.string().optional(), targets: z.array(z.string()).optional()
+    specifier: z.string(), line: z.number().int().positive(), kind: z.enum(['style', 'asset']).optional(),
+    target: z.string().optional(), targets: z.array(z.string()).optional()
 });
 const fileSchema = z.object({
     path: z.string(), hash: z.string(), bytes: z.number(), lines: z.number(),
@@ -23,7 +27,8 @@ const fileSchema = z.object({
     imports: z.array(z.string()), dependencies: z.array(z.string()), importSites: z.array(importSiteSchema).optional(),
     preview: z.string(), complexity: z.number(), functions: z.number(), classes: z.number(), namespace: z.string().optional()
 });
-const indexSchema = z.object({ version: z.literal(1), files: z.array(fileSchema) });
+const parserVersion = 2;
+const indexSchema = z.object({ version: z.literal(1), parserVersion: z.literal(parserVersion), files: z.array(fileSchema) });
 export type ContextFile = z.infer<typeof fileSchema>;
 export type ContextSymbol = z.infer<typeof symbolSchema>;
 export interface ContextSnapshot {
@@ -188,7 +193,7 @@ export class ContextIndex {
         files = this.resolveImports(root, files, goModule);
         const stableFiles = previous?.length === files.length && files.every((file, position) => file === previous[position]) ? previous : undefined;
         const revision = (stableFiles && state?.snapshot.revision) ||
-            hash(JSON.stringify(files.map(file => [file.path, file.hash, file.importSites]))).slice(0, 16);
+            hash(JSON.stringify([parserVersion, files.map(file => [file.path, file.hash, file.importSites])])).slice(0, 16);
         const snapshot: ContextSnapshot = { version: 1, revision, files: stableFiles ?? files, parsed, reused, skipped, unsupportedSources,
             coverage: { unsupported, oversized, unresolved: files.reduce((sum, file) =>
                 sum + (file.importSites?.filter(site => !importTargets(site).length).length ?? 0), 0) } };
@@ -197,7 +202,7 @@ export class ContextIndex {
             // Each process writes a unique temporary file; rename prevents partial cache reads.
             const temporary = path.join(cacheDir, `${randomUUID()}.tmp`);
             try {
-                await fs.writeFile(temporary, JSON.stringify({ version: 1, files }), { flag: 'wx', mode: 0o600 });
+                await fs.writeFile(temporary, JSON.stringify({ version: 1, parserVersion, files }), { flag: 'wx', mode: 0o600 });
                 persisted = await fs.lstat(temporary, { bigint: true });
                 await fs.rename(temporary, cachePath);
                 const published = await fs.lstat(cachePath, { bigint: true });
@@ -216,10 +221,11 @@ export class ContextIndex {
         const projects = new Map<string, { options: ts.CompilerOptions; cache: ts.ModuleResolutionCache }>();
         const host = this.resolutionHost(root);
         const resolveOther = otherImportResolver(files, goModule);
+        const resolveSource = sourceImportResolver(files);
         const projectFor = (dir: string): { options: ts.CompilerOptions; cache: ts.ModuleResolutionCache } => {
             const known = projects.get(dir);
             if (known) { return known; }
-            if (dir !== root && !host.fileExists(path.join(dir, 'tsconfig.json'))) {
+            if (dir !== root && !host.fileExists(path.join(dir, 'tsconfig.json')) && !host.fileExists(path.join(dir, 'jsconfig.json'))) {
                 const parent = projectFor(path.dirname(dir));
                 projects.set(dir, parent);
                 return parent;
@@ -231,12 +237,16 @@ export class ContextIndex {
         };
         return files.map(file => {
             const resolved = new Map(file.imports.map(specifier => {
-                if (!isScriptFile(file.path)) {
-                    return [specifier, resolveOther(file, specifier).filter(target => target !== file.path).sort()] as const;
+                if (!isScriptFile(file.path) && !/\.(?:vue|svelte|astro|html?|xhtml|mdx)$/i.test(file.path)) {
+                    return [specifier, [...new Set([...resolveOther(file, specifier), ...resolveSource(file, specifier)])]
+                        .filter(target => target !== file.path).sort()] as const;
                 }
                 const { options, cache: resolutionCache } = projectFor(path.dirname(path.join(root, file.path)));
-                const relative = this.resolveImport(file.path, specifier, root, options, resolutionCache, host);
-                return [specifier, relative && paths.has(relative) ? [relative] : []] as const;
+                const asset = file.importSites?.some(site => site.specifier === specifier && site.kind);
+                const relative = asset ? undefined : this.resolveImport(file.path, specifier, root, options, resolutionCache, host);
+                return [specifier, relative && paths.has(relative) ? [relative] : resolveSource(file, specifier, options, slash(path.relative(root, options.baseUrl ??
+                    (typeof options.configFilePath === 'string' ? path.dirname(options.configFilePath) : root))))
+                    .filter(target => target !== file.path).sort()] as const;
             }));
             const dependencies = [...new Set([...resolved.values()].flat())].sort();
             const oldSites = file.importSites ?? [];
@@ -244,7 +254,8 @@ export class ContextIndex {
                 const next = resolved.get(site.specifier) ?? [];
                 const current = importTargets(site);
                 return next.length === current.length && next.every((target, i) => target === current[i]) ? site :
-                    { specifier: site.specifier, line: site.line, ...(next.length === 1 ? { target: next[0] } : next.length ? { targets: next } : {}) };
+                    { specifier: site.specifier, line: site.line, ...(site.kind ? { kind: site.kind } : {}),
+                        ...(next.length === 1 ? { target: next[0] } : next.length ? { targets: next } : {}) };
             });
             return dependencies.length === file.dependencies.length && dependencies.every((entry, i) => entry === file.dependencies[i]) &&
                 importSites.every((site, i) => site === oldSites[i]) ? file : { ...file, dependencies, importSites };
@@ -268,8 +279,9 @@ export class ContextIndex {
 
     private compilerOptions(root: string, dir = root): ts.CompilerOptions {
         let options: ts.CompilerOptions = { allowJs: true, moduleResolution: ts.ModuleResolutionKind.Node10 };
-        const configPath = path.join(dir, 'tsconfig.json');
         const resolutionHost = this.resolutionHost(root);
+        const tsconfig = path.join(dir, 'tsconfig.json');
+        const configPath = resolutionHost.fileExists(tsconfig) ? tsconfig : path.join(dir, 'jsconfig.json');
         if (resolutionHost.fileExists(configPath)) {
             const config = ts.readConfigFile(configPath, resolutionHost.readFile);
             // Only compiler options are needed for resolution. The index already discovered the files.
@@ -335,58 +347,9 @@ function parseFile(filePath: string, content: string, digest: string): ContextFi
             if (heading) { file.symbols.push({ name: heading[2], kind: 'heading', signature: line, exported: false, start: index + 1, end: index + 1 }); }
         });
         file.preview = content.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').slice(0, 1600);
+        if (/\.mdx$/i.test(filePath)) { parseSource(file, content, language!); }
         return file;
     }
     if (language === 'Python' || language === 'Go' || language === 'Java') { return parseOtherSource(file, content, language); }
-    const ast = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true);
-    const addImport = (specifier: ts.StringLiteral) => {
-        importSites.push({ specifier: specifier.text, line: ast.getLineAndCharacterOfPosition(specifier.getStart(ast)).line + 1 });
-    };
-    const add = (node: ts.Node, name: string, kind: string, stop: number) => {
-        const start = node.getStart(ast);
-        const declaration = ts.isVariableDeclaration(node) ? node.parent.parent : node;
-        const exported = ts.canHaveModifiers(declaration) && !!ts.getModifiers(declaration)?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
-        file.symbols.push({ name, kind, exported, signature: content.slice(start, stop).replace(/\s+/g, ' ').trim().slice(0, 300),
-            start: ast.getLineAndCharacterOfPosition(start).line + 1,
-            end: ast.getLineAndCharacterOfPosition(node.end).line + 1 });
-    };
-    const visit = (node: ts.Node) => {
-        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-            addImport(node.moduleSpecifier);
-        }
-        if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]) &&
-            ((ts.isIdentifier(node.expression) && node.expression.text === 'require') || node.expression.kind === ts.SyntaxKind.ImportKeyword)) {
-            addImport(node.arguments[0]);
-        }
-        if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
-            node.moduleReference.expression && ts.isStringLiteral(node.moduleReference.expression)) {
-            addImport(node.moduleReference.expression);
-        }
-        if (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isMethodDeclaration(node)) { file.functions++; }
-        if (ts.isClassDeclaration(node)) { file.classes++; }
-        if (ts.isIfStatement(node) || ts.isConditionalExpression(node) || ts.isCaseClause(node) || ts.isCatchClause(node) ||
-            ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node) ||
-            (ts.isBinaryExpression(node) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind))) {
-            file.complexity++;
-        }
-        if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node)) && node.name) {
-            const parent = node.parent;
-            const prefix = (ts.isClassDeclaration(parent) || ts.isInterfaceDeclaration(parent)) && parent.name ? parent.name.text + '.' : '';
-            add(node, prefix + node.name.getText(ast), ts.SyntaxKind[node.kind], node.body?.getStart(ast) ?? node.end);
-        } else if ((ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isEnumDeclaration(node)) && node.name) {
-            const firstMember = node.members[0]?.getStart(ast) ?? node.end;
-            const brace = content.indexOf('{', node.name.end);
-            add(node, node.name.text, ts.SyntaxKind[node.kind], brace >= 0 && brace < firstMember ? brace : node.name.end);
-        } else if (ts.isTypeAliasDeclaration(node)) {
-            add(node, node.name.text, 'type', node.end);
-        } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.parent.parent.parent === ast) {
-            const initializer = node.initializer;
-            const stop = initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) ? initializer.body.getStart(ast) : node.name.end;
-            add(node, node.name.text, 'variable', stop);
-        }
-        ts.forEachChild(node, visit);
-    };
-    visit(ast);
-    file.imports = [...new Set(importSites.map(site => site.specifier))].sort();
-    return file;
+    return isScriptFile(filePath) ? parseScript(file, content) : parseSource(file, content, language!);
 }

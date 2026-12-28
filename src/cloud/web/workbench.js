@@ -159,7 +159,7 @@ function fileButton(file, className, action, showLocation = true) {
     button.dataset.language = file.language ?? '';
     if (file.path === selected) { button.setAttribute('aria-current', 'true'); }
     const mark = create('span', 'language-dot');
-    mark.textContent = ({ Python: 'Py', JavaScript: 'JS', TypeScript: 'TS', Markdown: 'M↓', Java: 'Ja' })[file.language] ?? file.language?.slice(0, 2) ?? '<>';
+    mark.textContent = ({ Python: 'Py', JavaScript: 'JS', TypeScript: 'TS', Markdown: 'M↓', Java: 'Ja', 'C#': 'C#', 'C++': 'C++', Shell: 'SH', PowerShell: 'PS', HTML: 'HT', CSS: 'CS', SQL: 'SQL', PHP: 'PHP', Rust: 'Rs', Kotlin: 'Kt', Vue: 'Vue', Svelte: 'Sv', Astro: 'As', Razor: 'Rz' })[file.language] ?? file.language?.slice(0, 2) ?? '<>';
     mark.setAttribute('aria-hidden', 'true');
     const label = create('span', 'file-label');
     label.append(create('strong', '', basename(file.path)));
