@@ -217,7 +217,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             return reply(response, 401, { code: 'sign_in_required', error: 'Sign in to CodeMap to continue' });
         }
         if (request.method === 'GET' && await serveWorkbenchAsset(pathname, assetsDir, response, request, !!identity)) { return; }
-        if (request.url === '/readyz' && request.method === 'GET') {
+        if (pathname === '/readyz' && request.method === 'GET') {
             pendingProbe ??= storageReady().finally(() => { pendingProbe = undefined; });
             const storage = await pendingProbe;
             const required = initialRepositories.map(repo => repo.status());
@@ -228,7 +228,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             const degraded = [...required, ...optional].some(repo => !repo.revision || repo.failure);
             return reply(response, ready ? 200 : 503, { status: !ready ? 'unavailable' : degraded ? 'degraded' : 'ready' });
         }
-        if (enrollment && request.url === '/github/config' && request.method === 'GET') {
+        if (enrollment && pathname === '/github/config' && request.method === 'GET') {
             return reply(response, 200, { clientId });
         }
         const bearer = request.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];

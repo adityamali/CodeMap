@@ -55,7 +55,7 @@ test('readiness detects a missing mount and recovers while liveness stays up', a
     const { alpha, env, cleanup } = await fixture();
     t.after(cleanup);
     await withServer(env, async base => {
-        const probe = () => fetch(base + '/readyz');
+        const probe = () => fetch(base + '/readyz?route=readyz');
         assert.deepEqual(await (await probe()).json(), { status: 'ready' });
         await fs.rename(alpha.root, alpha.root + '-offline');
         assert.equal((await probe()).status, 503);
@@ -398,7 +398,7 @@ test('GitHub App sync pins the graph to a commit, keeps the previous graph durin
             }
             assert.fail(JSON.stringify(await status()));
         };
-        assert.deepEqual(await (await fetch(`${base}/github/config`)).json(), { clientId: 'test-client' });
+        assert.deepEqual(await (await fetch(`${base}/github/config?route=github%2Fconfig`)).json(), { clientId: 'test-client' });
         const enroll = `${base}/github/workspaces?installationId=12&repository=example%2Falpha`;
         assert.equal((await fetch(enroll, { method: 'POST', headers: { Authorization: 'Bearer ghu_outsider' } })).status, 403);
         const enrolled = await (await fetch(enroll, { method: 'POST', headers: teamHeaders })).json();
