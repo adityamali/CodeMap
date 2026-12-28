@@ -10,7 +10,8 @@
   },
   "publisher": "adityamali",
   "engines": {
-    "vscode": "^1.103.0"
+    "vscode": "^1.103.0",
+    "node": "24.x"
   },
   "categories": [
     "Other",
@@ -185,6 +186,7 @@
     "test:context": "npm run compile-tests && node --test out/context/test/*.test.js",
     "cloud:build": "webpack --config webpack.cloud.config.cjs",
     "cloud:start": "node dist/cloud.js",
+    "cloud:dev": "node --env-file=.env.netgarage.local dist/cloud.js",
     "cloud:connect": "node dist/cloud-connect.js",
     "test:cloud": "npm run compile-tests && node --test out/cloud/test/*.test.js src/cloud/test/*.test.cjs",
     "test:web": "npm run compile-tests && npm run cloud:build && playwright test --config playwright.web.config.cjs",
@@ -200,10 +202,10 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
     "@types/vscode": "^1.103.0",
-    "@typescript-eslint/eslint-plugin": "^8.39.0",
-    "@typescript-eslint/parser": "^8.39.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "babel-loader": "^10.0.0",
-    "copy-webpack-plugin": "^13.0.1",
+    "copy-webpack-plugin": "^14.0.0",
     "eslint": "^9.32.0",
     "prismjs": "^1.30.0",
     "ts-loader": "^9.5.2",
@@ -217,15 +219,17 @@
     "@lezer/java": "^1.2.4",
     "@lezer/python": "^1.1.22",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@vercel/functions": "4.0.8",
     "cytoscape": "^3.26.0",
     "cytoscape-dagre": "^2.5.0",
     "d3": "^7.8.5",
     "dagre": "^0.8.5",
     "heatmap.js": "^2.0.5",
     "ignore": "^7.0.16",
-    "openai": "^4.20.0",
-    "tar": "7.5.23",
+    "openai": "7.82.1",
+    "openid-client": "6.9.1",
+    "tar": "8.2.3",
     "vis-network": "^10.0.1",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   }
 }
