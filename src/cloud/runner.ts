@@ -2,7 +2,7 @@ import { createServer, IncomingMessage } from 'node:http';
 import { promises as fs } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import { z } from 'zod';
 import { ContextIndex } from '../context/ContextIndex';
@@ -36,11 +36,26 @@ async function regularFile(root: string, name: string) {
     if (!(await fs.stat(target)).isFile()) { throw new Error('Change target must be a regular file'); }
     return target;
 }
-function runAgent(command: string[], cwd: string, input: string, env: NodeJS.ProcessEnv): Promise<string> {
+const pinnedImage = z.string().regex(/^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$/);
+async function runAgent(command: string[], cwd: string, input: string, image: string): Promise<string> {
+    if (await fs.realpath(cwd) !== cwd || !(await fs.stat(cwd)).isDirectory() || /[,"]/.test(cwd)) {
+        throw new Error('Invalid component mount');
+    }
+    const uid = process.getuid?.(), gid = process.getgid?.();
+    if (!uid || !gid) { throw new Error('Run the adapter under a dedicated non-root Unix account'); }
+    const name = 'codemap-' + randomUUID();
+    const args = ['run', '--rm', '--name', name, '--pull=never', '-i', '--network=none', '--read-only', '--cap-drop=ALL',
+        '--security-opt=no-new-privileges', '--pids-limit=128', '--memory=512m', '--cpus=1', '--log-driver=none',
+        '--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=64m', '--user', uid + ':' + gid, '--workdir=/workspace',
+        '--mount', 'type=bind,src=' + cwd + ',dst=/workspace', image, ...command];
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, DOCKER_HOST: process.env.DOCKER_HOST };
     return new Promise((resolve, reject) => {
-        const child = spawn(command[0], command.slice(1), { cwd, env, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+        const child = spawn('docker', args, { env, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
         let output = '', stopped = false;
-        const timer = setTimeout(() => { stopped = true; child.kill('SIGTERM'); }, 10 * 60_000);
+        const timer = setTimeout(() => {
+            stopped = true;
+            execFile('docker', ['rm', '--force', name], { env, timeout: 15000 }, () => child.kill('SIGKILL'));
+        }, 10 * 60_000);
         const collect = (chunk: Buffer) => {
             if (output.length < 20000) { output += chunk.toString().slice(0, 20000 - output.length); }
         };
@@ -63,7 +78,7 @@ export async function createWorkflowRunner(env: NodeJS.ProcessEnv = process.env)
     const directory = z.string().refine(value => path.isAbsolute(value)).parse(env.CODEMAP_RUNNER_STATE_DIR);
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     if (await fs.realpath(directory) !== directory) { throw new Error('Runner state must not be a symlink'); }
-    const roots: Record<string, string> = {};
+    const roots: Record<string, string> = Object.create(null);
     for (const [id, value] of Object.entries(configured)) {
         roots[id] = await fs.realpath(value);
         if (directory === roots[id] || directory.startsWith(roots[id] + path.sep) || roots[id].startsWith(directory + path.sep)) {
@@ -71,10 +86,7 @@ export async function createWorkflowRunner(env: NodeJS.ProcessEnv = process.env)
         }
     }
     const command = env.CODEMAP_AGENT_COMMAND ? z.array(z.string().min(1)).min(1).max(30).parse(JSON.parse(env.CODEMAP_AGENT_COMMAND)) : undefined;
-    const agentEnv: NodeJS.ProcessEnv = {};
-    for (const key of ['PATH', 'HOME', 'TMPDIR', ...(env.CODEMAP_AGENT_ENV_KEYS ?? '').split(',').filter(Boolean)]) {
-        if (process.env[key]) { agentEnv[key] = process.env[key]; }
-    }
+    const image = command ? pinnedImage.parse(env.CODEMAP_AGENT_IMAGE) : undefined;
     const records = new Map<string, Result>();
     for (const file of await fs.readdir(directory)) {
         if (!/^[0-9a-f-]{36}\.json$/.test(file)) { continue; }
@@ -119,8 +131,8 @@ export async function createWorkflowRunner(env: NodeJS.ProcessEnv = process.env)
                 } else {
                     if (!command) { throw new Error('No agent command configured'); }
                     const task = tasks[0];
-                    const result = await runAgent(command, worktree, JSON.stringify({ task: task.instruction, component: task.name,
-                        root: task.root, revision: job.revision, instructions: 'Work only in this isolated checkout. Do not push or deploy. Return a concise result and test evidence.' }), agentEnv);
+                    const result = await runAgent(command, path.join(worktree, task.root), JSON.stringify({ task: task.instruction, component: task.name,
+                        root: '.', revision: job.revision, instructions: 'Work only in this isolated checkout. Do not push or deploy. Return a concise result and test evidence.' }), image!);
                     output += `${task.name}: ${result}\nWorktree: ${worktree}\n`;
                 }
             }
