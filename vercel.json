@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run cloud:build",
-  "outputDirectory": "dist/cloud-web",
+  "outputDirectory": "public",
   "framework": null,
   "functions": {
     "api/index.js": {
@@ -11,23 +11,7 @@
   },
   "rewrites": [
     {
-      "source": "/auth/:route*",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/github/:route*",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/workspaces/:route*",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/healthz",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/readyz",
+      "source": "/:route*",
       "destination": "/api/index"
     }
   ],

@@ -2,8 +2,9 @@
 # Deploy only the pushed Git tree. Keep local drafts, generated output and credentials out.
 set -euo pipefail
 sha=$(git rev-parse HEAD)
-remote=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-if [[ "$remote" != "$sha" ]]; then echo 'Push the tested revision to main first' >&2; exit 1; fi
+branch=$(git symbolic-ref --quiet --short HEAD)
+remote=$(git ls-remote --exit-code origin "refs/heads/$branch" | cut -f1)
+if [[ "$remote" != "$sha" ]]; then echo 'Push the tested revision to the current branch first' >&2; exit 1; fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 git archive "$sha" | tar -xf - -C "$dir"

@@ -2,7 +2,7 @@
 
 ## Release and rollback
 
-Build on Node 24 with npm ci. Run the cloud workflow and bash tests/recovery.sh. On a machine linked to the intended Vercel project, push the reviewed commit to main and run bash scripts/deploy.sh. It deploys a Git archive and attaches the commit to the deployment metadata. Verify X-CodeMap-Release against main on /healthz. Check /readyz and sign in to a test workspace. Confirm map and pinned file reads, agent revocation and denial after logout.
+Build on Node 24 with npm ci. Run the cloud workflow and bash tests/recovery.sh. On a machine linked to the intended Vercel project, push the reviewed commit to its release branch and run bash scripts/deploy.sh. It deploys a Git archive and attaches the commit to the deployment metadata. Verify X-CodeMap-Release against the release branch on /healthz. Check /readyz and sign in to a test workspace. Confirm map and pinned file reads, agent revocation and denial after logout.
 
 For failures, stop promotion and restore the previous verified deployment in Vercel. Preserve the database and audit protections. Check compatibility and key availability before rollback. A release predating shared workflow storage cannot safely serve workflow writes. Suspend those writes during rollback and reconcile them before reopening.
 
