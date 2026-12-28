@@ -28,6 +28,160 @@ test.beforeEach(async ({ page }) => {
     await expect(page.locator('#file-name')).toHaveText('checkout.py');
 });
 for (const mobile of [false, true]) {
+    test.describe(mobile ? 'Mobile pilot' : 'Desktop pilot', () => {
+        test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
+        test('in-house account sign in, separate GitHub connection, profile and local sign out', async ({ page }) => {
+            let user;
+            let githubUser;
+            let interruptLogout = true;
+            await page.route('**/auth/session', route => route.fulfill({ json: { enabled: true, user } }));
+            await page.route('**/auth/sign-out', route => {
+                if (interruptLogout) { interruptLogout = false; return route.abort('failed'); }
+                expect(route.request().method()).toBe('POST'); user = undefined;
+                return route.fulfill({ json: { signedOut: true } });
+            });
+            await page.route('**/github/ui/session', route => route.fulfill({ json: { enabled: true, browserOnly: true,
+                login: user ? githubUser : undefined, connectedLogin: user ? githubUser : undefined } }));
+            await page.route('**/github/ui/dashboard', route => route.fulfill({ json: { repositories: [] } }));
+            await page.goto(base + '/?view=dashboard');
+            await expect(page.locator('#home-sign-in')).toHaveText('Sign in');
+            await expect(page.locator('#home-title')).toHaveText('Welcome to CodeMap');
+            await expect(page.locator('#signin-steps li').nth(0)).toHaveAttribute('aria-current', 'step');
+            await expect(page.locator('#connect-label')).toHaveText('Sign in');
+            await expect(page.locator('#home-sign-in')).toHaveAttribute('href', /\/auth\/sign-in/);
+            user = { issuer: 'https://auth.netgarage.in/api/oidc', sub: 'staff-1', name: 'Pilot teammate', emailVerified: true };
+            await page.reload();
+            await expect(page.locator('#home-sign-in')).toHaveText('Connect GitHub');
+            await expect(page.locator('#home-title')).toHaveText('Connect your GitHub account');
+            await expect(page.locator('#signin-steps li').nth(1)).toHaveAttribute('aria-current', 'step');
+            await expect(page.locator('#home-repositories')).toBeHidden();
+            await expect(page.locator('#home-sign-in')).toHaveAttribute('href', '/github/ui/sign-in');
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.locator('[data-page=settings]').click();
+            await expect(page.locator('#profile-login')).toHaveText('Pilot teammate');
+            await expect(page.locator('#profile-description')).toContainText('GitHub not connected');
+            await expect(page.locator('#profile-provider')).toHaveText('Powered by NetGarage');
+            await expect(page.locator('#settings-page #profile-signout')).toBeVisible();
+            await expect(page.locator('#sidebar').getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(1);
+            await expect(page.locator('#settings-page #display-name')).toBeVisible();
+            await expect(page.locator('#settings-page #default-graph')).toBeVisible();
+            await expect(page.locator('#settings-page .settings-shortcuts')).toBeVisible();
+            githubUser = 'github-person';
+            await page.reload();
+            await expect(page.locator('#profile-login')).toHaveText('Pilot teammate');
+            await expect(page.locator('#profile-description')).toContainText('GitHub connected as @github-person');
+            await expect(page.locator('#profile-github-disconnect')).toBeVisible();
+            await page.locator('#profile-signout').click();
+            await expect(page.locator('#profile-signout')).toBeEnabled();
+            await expect(page.locator('#notice')).toContainText('Connection interrupted');
+            await page.locator('#profile-signout').click();
+            await expect(page.locator('#home-sign-in')).toHaveText('Sign in');
+            user = { issuer: 'https://auth.netgarage.in/api/oidc', sub: 'staff-1', name: 'Pilot teammate', emailVerified: true };
+            await page.reload();
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.locator('[data-page=settings]').click();
+            await expect(page.locator('#profile-description')).toContainText('GitHub connected as @github-person');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        });
+        test('signing out clears another open CodeMap tab', async ({ page, context }) => {
+            let user = { issuer: 'https://auth.netgarage.in/api/oidc', sub: 'staff-tabs', name: 'Pilot teammate' };
+            await context.route('**/auth/session', route => route.fulfill({ json: { enabled: true, user } }));
+            await context.route('**/github/ui/session', route => route.fulfill({ json: { enabled: true, browserOnly: true } }));
+            await context.route('**/auth/sign-out', route => { user = undefined; return route.fulfill({ json: { signedOut: true } }); });
+            await page.goto(base + '/?view=dashboard');
+            await expect(page.locator('#home-title')).toHaveText('Connect your GitHub account');
+            const other = await context.newPage();
+            await other.goto(base + '/?view=dashboard');
+            await expect(other.locator('#home-title')).toHaveText('Connect your GitHub account');
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.locator('[data-page=settings]').click();
+            await page.locator('#profile-signout').click();
+            await expect(page.locator('#home-title')).toHaveText('Welcome to CodeMap');
+            await expect(other.locator('#home-title')).toHaveText('Welcome to CodeMap');
+            await expect(other.locator('#workspace')).toBeHidden();
+            await other.close();
+        });
+        test('account entry actions retain the requested repository and skip redundant dialogs', async ({ page }) => {
+            let user;
+            await page.route('**/auth/session', route => route.fulfill({ json: { enabled: true, user } }));
+            await page.route('**/github/ui/session', route => route.fulfill({ json: { enabled: true, browserOnly: true } }));
+            await page.route('**/auth/sign-in?*', route => route.fulfill({ contentType: 'text/html', body: '<title>Account redirect checked</title>' }));
+            await page.route('**/github/ui/sign-in?*', route => route.fulfill({ contentType: 'text/html', body: '<title>GitHub redirect checked</title>' }));
+            const destination = base + '/?repo=gh-1-2&file=src%2Fmain.ts';
+            await page.goto(destination);
+            await expect(page.locator('#home-title')).toHaveText('Welcome to CodeMap');
+            if (mobile) { await page.locator('#mobile-connect').click(); }
+            else { await page.locator('#connect').click(); }
+            await page.waitForURL(url => url.pathname === '/auth/sign-in');
+            const returnTo = new URL(page.url()).searchParams.get('returnTo');
+            expect(new URL(returnTo, base).searchParams.get('repo')).toBe('gh-1-2');
+            expect(new URL(returnTo, base).searchParams.get('file')).toBe('src/main.ts');
+            user = { issuer: 'https://auth.netgarage.in/api/oidc', sub: 'staff-deep-link', name: 'Pilot teammate' };
+            await page.goto(destination);
+            await expect(page.locator('#home-title')).toHaveText('Connect your GitHub account');
+            if (mobile) { await page.locator('#mobile-connect').click(); }
+            else { await page.locator('#connect').click(); }
+            await page.waitForURL(url => url.pathname === '/github/ui/sign-in');
+            expect(new URL(page.url()).searchParams.get('repo')).toBe('gh-1-2');
+        });
+        test('connect, ownership, scorecards, templates, fleet and agent drafts, billing and agent setup', async ({ page, request }) => {
+            const headers = { Authorization: 'Bearer ' + token };
+            const state = await (await request.get(base + '/workspaces/local/pilot', { headers })).json();
+            for (const item of state.components) { await request.post(base + '/workspaces/local/pilot', { headers, data: { action: 'component.remove', id: item.id } }); }
+            for (const job of state.jobs) { await request.post(base + '/workspaces/local/pilot', { headers, data: { action: 'job.archive', id: job.id } }); }
+            await page.locator(mobile ? '#mobile-connect' : '#connect').click();
+            await page.locator('#workspace-id').fill('local'); await page.locator('#workspace-token').fill(token);
+            await page.locator('#connect-submit').click();
+            await expect(page.locator('#selection-name')).toHaveText('a.md');
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.locator('[data-page=pilot]').click();
+            await expect(page.getByText('Your first useful result', { exact: true })).toBeVisible();
+            await page.getByRole('button', { name: 'Add component', exact: true }).click();
+            await page.getByLabel('Component name', { exact: true }).fill('Pilot service');
+            await page.getByLabel('Owner · team or person').fill('Platform');
+            await page.getByLabel('Documentation · indexed file path').fill('a.md');
+            await page.getByRole('button', { name: 'Add component', exact: true }).click();
+            await expect(page.getByRole('heading', { name: 'Pilot service', exact: true })).toBeVisible();
+            await page.screenshot({ path: '/tmp/codemap-pilot-' + (mobile ? 'mobile' : 'desktop') + '.png' });
+            await page.locator('#pilot-tabs').getByRole('button', { name: 'Scorecards', exact: true }).click();
+            await expect(page.getByText('4 of 4 checks passing', { exact: true })).toBeVisible();
+            await page.locator('#pilot-tabs').getByRole('button', { name: 'Templates', exact: true }).click();
+            await page.getByRole('button', { name: 'Use template', exact: true }).first().click();
+            await page.getByLabel('Name', { exact: true }).fill('Example'); await page.getByLabel('Owner', { exact: true }).fill('Platform');
+            await page.getByRole('button', { name: 'Preview files' }).click();
+            await expect(page.getByRole('heading', { name: 'README.md', exact: true })).toBeVisible();
+            const downloading = page.waitForEvent('download'); await page.getByRole('button', { name: 'Download file bundle' }).click();
+            expect((await downloading).suggestedFilename()).toBe('example.json');
+            await page.locator('#pilot-tabs').getByRole('button', { name: 'Workflows', exact: true }).click();
+            await page.getByRole('button', { name: 'New fleet change', exact: true }).click();
+            await page.getByLabel('Job title', { exact: true }).fill('Rename example');
+            await page.getByLabel('Instructions for the runner').fill('Update the text');
+            await page.getByLabel('Find exact text', { exact: true }).fill('abc'); await page.getByLabel('Replace with', { exact: true }).fill('def');
+            await page.getByLabel('Pilot service', { exact: true }).check();
+            await page.getByRole('button', { name: 'Create reviewable draft' }).click();
+            await expect(page.getByRole('heading', { name: 'Rename example', exact: true })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Review execution' })).toBeDisabled();
+            await page.getByText('Review tasks and 1 file changes', { exact: true }).click();
+            await page.getByText('a.md · 1 replacements', { exact: true }).click();
+            await expect(page.locator('.pilot-preview').filter({ hasText: /^def$/ })).toBeVisible();
+            await page.getByRole('button', { name: 'New agent job', exact: true }).click();
+            await page.getByLabel('Job title', { exact: true }).fill('Review service'); await page.getByLabel('Instructions for the runner').fill('Review ownership');
+            await page.getByLabel('Pilot service', { exact: true }).check(); await page.getByRole('button', { name: 'Create reviewable draft' }).click();
+            await expect(page.getByRole('heading', { name: 'Review service', exact: true })).toBeVisible();
+            await page.locator('#pilot-tabs').getByRole('button', { name: 'Billing', exact: true }).click();
+            await expect(page.getByText(/Billing is not enabled on this deployment/)).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.locator('[data-page=connections]').click();
+            await expect(page.getByRole('button', { name: 'Set up agent', exact: true })).toBeVisible();
+            await expect(page.locator('#connection-verified')).toContainText('Waiting for the first codemap_context request');
+            await page.getByRole('button', { name: 'Set up agent', exact: true }).click();
+            await expect(page.locator('#mcp-url')).toHaveValue(base + '/workspaces/local/mcp');
+        });
+    });
+}
+for (const mobile of [false, true]) {
     test.describe(mobile ? 'Phone' : 'Desktop', () => {
         test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
         test('GitHub picker, graph, agent grant and revocation with simulated GitHub', async ({ page }) => {
@@ -39,7 +193,7 @@ for (const mobile of [false, true]) {
                 const action = url.pathname.split('/').pop();
                 if (action === 'agent-create') {
                     expect(url.searchParams.get('scope')).toBe('read');
-                    agents = [{ name: 'Helper', id: '1', expires: Date.now() + 60000 }];
+                    agents = [{ name: 'Helper', id: '1', persistent: true }];
                 }
                 if (action === 'agent-revoke') { agents = []; }
                 const responses = {
@@ -47,7 +201,7 @@ for (const mobile of [false, true]) {
                     installations: { installations: [{ id: 1, account: 'team' }] },
                     repositories: { repositories: [{ id: 2, name: repo.repository }] },
                     connect: repo, dashboard: { repositories: [repo] }, agents: { agents },
-                    'agent-create': { credential: 'temporary-test-value', endpoint: base + '/workspaces/gh-1-2/mcp' },
+                    'agent-create': { persistent: true, credential: 'temporary-test-value', endpoint: base + '/workspaces/gh-1-2/mcp' },
                     'agent-revoke': {}
                 };
                 await route.fulfill({ json: responses[action] });
@@ -68,29 +222,248 @@ for (const mobile of [false, true]) {
             await page.locator('#agent-name').fill('Helper');
             await press('#web-agent-create');
             await expect(page.locator('#web-agent-list')).toContainText('Helper · Read only');
-            await press('#web-agent-list button');
+            await expect(page.locator('#web-agent-list')).toContainText('Persistent · No scheduled expiry');
+            await expect(page.locator('#web-agent-copy-prompt')).toBeVisible();
+            await expect(page.locator('#web-agent-prompt')).toHaveValue(/temporary-test-value/);
+            await expect(page.locator('#web-agent-prompt')).toHaveValue(/read-only repository overview/);
+            await expect(page.locator('#web-agent-message')).toContainText('survives logout and deployments');
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await press('#web-agent-copy-prompt');
+            const setupPrompt = await page.evaluate(() => navigator.clipboard.readText());
+            expect(setupPrompt).toContain('Authorization header: Bearer temporary-test-value');
+            expect(setupPrompt).toContain(base + '/workspaces/gh-1-2/mcp');
+            expect(setupPrompt).toContain('verify access');
+            await press('#web-agent-list button:text("Revoke")');
             await expect(page.locator('#web-agent-token')).toHaveValue('');
+            await expect(page.locator('#web-agent-prompt')).toHaveValue('');
             await expect(page.locator('#web-agent-list')).toBeEmpty();
             await press('#web-agent-close');
             await press('#dashboard-repos button:text("Open graph")');
             await expect(page.locator('#network-canvas')).toBeVisible();
-            await expect(page.locator('#network-key')).toContainText('Root');
+            await expect(page.locator('#graph-summary')).toContainText('1 of 1 files');
             await expect(page.locator('#selection-name')).toHaveText('a.md');
         });
+        test('persistent search, accessible file browser and code preserve graph context', async ({ page }) => {
+            if (mobile) { await page.locator('#mobile-map-options').click(); }
+            await page.locator('#graph-help summary').click();
+            await expect(page.locator('#graph-instructions')).toBeVisible();
+            if (mobile) { await page.locator('[data-close-sheet=mobile-map-sheet]').click(); }
+            await page.locator('#zoom-in').click();
+            await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
+            await page.locator('#zoom-reset').click();
+            if (!mobile) { await page.locator('#graph-help summary').click(); }
+            if (mobile) { await page.locator('#mobile-map-search').click(); }
+            await page.locator('#node-find').fill('checkout');
+            await page.locator('#node-find').press('Enter');
+            await expect(page.locator('#graph-match-count')).toContainText('1 of 2');
+            await page.locator('#match-next').click();
+            await expect(page.locator('#graph-match-count')).toContainText('2 of 2');
+            await page.locator('#match-previous').click();
+            await expect(page.locator('#selection-name')).toHaveText('app/checkout.py');
+            if (mobile) { await page.locator('#mobile-map-search').click(); }
+            await page.locator('#node-find').fill('not-a-real-file');
+            await page.locator('#node-find').press('Enter');
+            await expect(page.locator('#graph-match-count')).toContainText('No matches');
+            await page.locator('#reset-network').click();
+            if (mobile) { await page.locator('[data-close-sheet=mobile-search-sheet]').first().click(); await page.locator('#mobile-map-options').click(); }
+            await page.locator('#browse-graph').click();
+            if (mobile) {
+                await page.locator('#graph-file-query').fill('app/orders.py');
+                await page.locator('#graph-file-list button').click();
+            } else {
+                await page.locator('#graph-file-options').selectOption('app/orders.py');
+                await expect(page.locator('#graph-file-relations')).toContainText('Imports 0');
+                await page.locator('#graph-file-open').click();
+            }
+            await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
+            const canvas = page.locator('#network-canvas');
+            await canvas.focus();
+            await page.keyboard.press('ArrowRight');
+            await expect(canvas).toHaveAttribute('aria-label', /Imports.*Imported by/);
+            const file = await page.locator('#selection-name').innerText();
+            await page.keyboard.press('+');
+            await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
+            const zoom = await page.locator('#zoom-reset').innerText();
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#source')).toBeVisible();
+            if (mobile) { await page.locator('button[data-pane=diagram]').click(); }
+            await expect(canvas).toBeVisible();
+            await expect(page.locator('#zoom-reset')).toHaveText(zoom);
+            await expect(page.locator('#selection-name')).toHaveText(file);
+            if (mobile) { await page.locator('#mobile-map-search').click(); }
+            await page.locator('#node-language').selectOption('Java');
+            await expect(page.locator('#graph-summary')).toContainText('Connections outside these filters are hidden');
+            if (mobile) { await page.locator('[data-close-sheet=mobile-search-sheet]').first().click(); }
+            if (mobile) {
+                await page.setViewportSize({width:844,height:390});
+                expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+            }
+        });
+        test('graph fetch failure has inline retry and source failure keeps previous file identified', async ({ page }) => {
+            await page.route('**/workspaces/local/network*', route => route.fulfill({status:503,json:{error:'Repository temporarily unavailable'}}));
+            await page.locator(mobile ? '#mobile-connect' : '#connect').click();
+            await page.locator('#workspace-id').fill('local');
+            await page.locator('#workspace-token').fill(token);
+            await page.locator('#connect-submit').click();
+            await expect(page.locator('#network-status')).toContainText('temporarily unavailable');
+            await expect(page.locator('#network-retry')).toBeVisible();
+            await page.unroute('**/workspaces/local/network*');
+            await page.locator('#network-retry').click();
+            await expect(page.locator('#graph-summary')).toContainText('1 of 1 files');
+            await page.route('**/workspaces/local/file*', route => route.fulfill({status:503,json:{error:'Please retry'}}));
+            if (mobile) { await page.locator('#mobile-map-options').click(); }
+            await page.locator('#browse-graph').click();
+            await page.locator(mobile ? '#graph-file-list button' : '#graph-file-open').click();
+            if (mobile) { await page.locator('button[data-pane=inspector]').click(); }
+            await expect(page.locator('#source-message')).toContainText('previous file is still shown');
+            await expect(page.locator('#source')).toContainText('abc');
+            await page.unroute('**/workspaces/local/file*');
+            await page.route('**/workspaces/local/file*', route => route.fulfill({status:401,json:{code:'sign_in_required',
+                error:'Your CodeMap session expired. Sign in again; your saved repositories and maps are kept.'}}));
+            await page.locator('#source-retry').click();
+            await expect(page.locator('#source-message')).toContainText('Your CodeMap session expired');
+            await expect(page.locator('#source-message')).toContainText('saved repositories and maps are kept');
+            await expect(page.locator('#source-message')).not.toContainText('Check your GitHub connection');
+            await expect(page.locator('#source-auth')).toHaveText('Sign in to CodeMap');
+            await expect(page.locator('#source-auth')).toHaveAttribute('href', /^\/auth\/sign-in/);
+            await expect(page.locator('#source')).toContainText('abc');
+            await page.unroute('**/workspaces/local/file*');
+            await page.locator('#source-retry').click();
+            await expect(page.locator('#source-feedback')).toBeHidden();
+        });
+        if (mobile) {
+            test('view-specific tools never operate on a hidden map and results can be dismissed', async ({ page }) => {
+                await page.locator('#mobile-map-search').tap();
+                await page.locator('#node-find').fill('orders');
+                await page.locator('#mobile-search-apply').tap();
+                await expect(page.locator('#mobile-map-results')).toBeVisible();
+                for (const view of ['dependencies','folders','languages']) {
+                    await page.locator('#mobile-graph-view').selectOption(view);
+                    await expect(page.locator('#mobile-map-search')).toBeHidden();
+                    await expect(page.locator('#mobile-map-options')).toBeHidden();
+                    await expect(page.locator('#mobile-map-summary')).toBeHidden();
+                    await expect(page.locator('#mobile-map-results')).toBeHidden();
+                }
+                await page.locator('#mobile-graph-view').selectOption('network');
+                await expect(page.locator('#mobile-map-results')).toBeVisible();
+                await page.locator('#mobile-match-clear').tap();
+                await expect(page.locator('#graph-matches')).toBeHidden();
+                await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
+            });
+            test('bottom tabs retain the map and browser back restores the current screen', async ({ page }) => {
+                const tabs = page.locator('.panes');
+                const box = await tabs.boundingBox();
+                expect(box.y + box.height).toBeLessThanOrEqual(844);
+                expect(box.y).toBeGreaterThan(760);
+                await page.locator('#zoom-in').tap();
+                await expect(page.locator('#zoom-reset')).toHaveText('125%');
+                await page.locator('#mobile-projects').tap();
+                await expect(page.locator('#web-home')).toBeVisible();
+                await expect(page.locator('#mobile-projects')).toHaveAttribute('aria-pressed','true');
+                await page.locator('button[data-pane=diagram]').tap();
+                await expect(page.locator('#zoom-reset')).toHaveText('125%');
+                await page.locator('button[data-pane=files]').tap();
+                await page.locator('#file-list [data-path="app/orders.py"]').tap();
+                await expect(page.locator('#source')).toBeVisible();
+                await expect(page.locator('button[data-pane=inspector]')).toHaveAttribute('aria-pressed','true');
+                await expect(page).toHaveURL(/panel=inspector/);
+                await page.goBack();
+                await expect(page.locator('.files')).toBeVisible();
+                await page.goForward();
+                await expect(page.locator('#source')).toBeVisible();
+                await expect(page.locator('#file-name')).toHaveText('orders.py');
+            });
+            test('search sheets fit a reduced viewport and return controls to desktop', async ({ page }) => {
+                await page.locator('#mobile-map-search').tap();
+                await expect(page.locator('#mobile-search-sheet')).toBeVisible();
+                await page.locator('#node-find').fill('orders.py');
+                await page.setViewportSize({width:390,height:500});
+                await expect(page.locator('.panes')).toBeHidden();
+                const sheet = await page.locator('#mobile-search-sheet').boundingBox();
+                expect(sheet.y).toBeGreaterThanOrEqual(0);
+                expect(sheet.y + sheet.height).toBeLessThanOrEqual(500);
+                await page.setViewportSize({width:390,height:844});
+                await page.locator('#node-find').press('Enter');
+                await expect(page.locator('#mobile-search-sheet')).toBeHidden();
+                await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
+                await expect(page.locator('.panes')).toBeVisible();
+                await page.locator('#mobile-map-search').tap();
+                await page.setViewportSize({width:1440,height:900});
+                await expect(page.locator('#mobile-search-sheet')).toBeHidden();
+                await expect(page.locator('#node-find')).toBeVisible();
+                await expect(page.locator('#graph-tools #graph-search')).toBeVisible();
+                await expect(page.locator('#selection-trace')).toBeVisible();
+                await expect(page.locator('.panes')).toBeHidden();
+            });
+            test('peripheral nodes remain tappable clear of help and zoom controls', async ({ page }) => {
+                for (const helpOpen of [false, true]) {
+                    if (helpOpen) { await page.locator('#mobile-map-options').click(); await page.locator('#graph-help summary').click(); await page.locator('[data-close-sheet=mobile-map-sheet]').click(); }
+                    for (const target of ['client/Order.java', 'README.md']) {
+                        let point;
+                        await expect.poll(async () => {
+                            point = await page.locator('#network-canvas').evaluate((canvas, target) => {
+                                const box = canvas.getBoundingClientRect();
+                                for (let y = 6; y < box.height - 6; y += 6) {
+                                    for (let x = 6; x < box.width - 6; x += 6) {
+                                        canvas.dispatchEvent(new PointerEvent('pointermove', {clientX:box.x+x,clientY:box.y+y,pointerType:'mouse'}));
+                                        if (canvas.title === target && document.elementFromPoint(box.x+x,box.y+y) === canvas) { return {x:box.x+x,y:box.y+y}; }
+                                    }
+                                }
+                            }, target);
+                            return !!point;
+                        }, { message: target + " help open=" + helpOpen }).toBe(true);
+                        await page.touchscreen.tap(point.x, point.y);
+                        await expect(page.locator('#selection-name')).toHaveText(target);
+                    }
+                }
+            });
+            test('opening a file from Files always shows Code after inspecting Details', async ({ page }) => {
+                await page.locator('#selection-source').click();
+                await page.locator('#details-tab').click();
+                await page.locator('button[data-pane=files]').click();
+                await page.locator('#file-list [data-path="app/orders.py"]').click();
+                await expect(page.locator('#source')).toBeVisible();
+                await expect(page.locator('#code-tab')).toHaveAttribute('aria-selected','true');
+                await expect(page.locator('#file-name')).toHaveText('orders.py');
+            });
+            test('two finger pinch zooms and touch cancellation does not change selection', async ({ page, context }) => {
+                const client = await context.newCDPSession(page);
+                const box = await page.locator('#network-canvas').boundingBox();
+                const x = box.x+box.width/2, y = box.y+box.height*.55;
+                const touch = (id, offset) => ({id, x:x+offset,y,radiusX:5,radiusY:5});
+                await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch(1,-35),touch(2,35)]});
+                for (const distance of [45,55,65,75]) {
+                    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touch(1,-distance),touch(2,distance)]});
+                }
+                await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
+                await expect(page.locator('#selection-name')).toHaveText('app/checkout.py');
+                await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch(3,-30)]});
+                await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touch(3,-10)]});
+                await client.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+                await expect(page.locator('#selection-name')).toHaveText('app/checkout.py');
+                await page.locator('#zoom-reset').click();
+                await expect(page.locator('#zoom-reset')).toHaveText('100%');
+                await client.detach();
+            });
+        }
         test('explore, trace, recover credentials, connect and inspect source', async ({ page }) => {
             const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
+            if (mobile) { await press('#mobile-map-search'); }
             await page.locator('#node-language').selectOption('Go');
-            await expect(page.locator('#network-key')).toContainText('worker');
+            await expect(page.locator('#graph-summary')).toContainText('2 of 14 files');
             await press('#reset-network');
             await expect(page.locator('#node-language')).toHaveValue('');
             await page.locator('#node-find').fill('checkout.py');
-            await press('#graph-search button:not([type=reset])');
-            await expect(page.locator('#selection-name')).toHaveText('checkout.py');
+            await press(mobile ? '#mobile-search-apply' : '#graph-search button:not([type])');
+            await expect(page.locator('#selection-name')).toHaveText('app/checkout.py');
+            if (mobile) { await press('#mobile-file-actions'); }
             await press('#selection-trace');
             await press('#outgoing button[title="app/orders.py"]');
             await expect(page.locator('#trace-status')).toContainText('1 import');
             await press('#close-trace');
-            await press('[data-graph=network]');
+            if (mobile) { await page.locator('#mobile-graph-view').selectOption('network'); }
+            else { await press('[data-graph=network]'); }
             await press(mobile ? '#mobile-connect' : '#connect');
             await page.locator('#workspace-id').fill('local');
             await page.locator('#workspace-token').fill('wrong');
@@ -105,7 +478,7 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#source')).toContainText('abc');
             await press('#details-tab');
             await press('#code-tab');
-            await press(mobile ? 'button[data-pane=diagram]' : '#expand-source');
+            if (mobile) { await press('button[data-pane=diagram]'); }
             await expect(page.locator('#network-canvas')).toBeVisible();
             expect(page.url()).not.toContain(token);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -135,7 +508,7 @@ test('graph filters, find, usage and browser history', async ({ page }) => {
 });
 test('trace from mobile file explorer returns to diagram', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('[data-graph=dependencies]').click();
+    await page.locator('#mobile-graph-view').selectOption('dependencies');
     await page.locator('#trace-imports').click();
     await page.locator('button[data-pane=files]').click();
     await page.locator('#file-list [data-path="app/orders.py"]').click();
@@ -194,8 +567,11 @@ test('large network renders, zooms and finds a file within the interaction budge
     await page.locator('#workspace-token').fill(token);
     const start = Date.now();
     await page.locator('#workspace-token').press('Enter');
-    await expect(page.locator('#network-key')).toHaveText('src');
+    await expect(page.locator('#graph-summary')).toContainText('5000 of 5000 files');
     const canvas = page.locator('#network-canvas');
+    await canvas.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(canvas).toHaveAttribute('aria-label', /^src\/file4999.ts/);
     await canvas.hover();
     await page.mouse.wheel(0, -240);
     await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
@@ -208,10 +584,18 @@ test('large network renders, zooms and finds a file within the interaction budge
     const elapsed = Date.now() - start;
     console.log('5,000 nodes and 10,000 edges, load through selection in ms', elapsed);
     expect(elapsed).toBeLessThan(5000);
+    await page.locator('#browse-graph').click();
+    await expect(page.locator('#graph-file-options option')).toHaveCount(100);
+    await page.locator('#graph-file-query').fill('file4999.ts');
+    await expect(page.locator('#graph-file-options option')).toHaveCount(1);
+    await expect(page.locator('#graph-file-relations')).toContainText('Imports 2');
+    await page.locator('#graph-file-open').click();
+    await expect(canvas).toHaveAttribute('aria-label', /file4999.ts/);
 });
 
 test('per-tab previous page and coverage for mixed-language repositories', async ({ page }) => {
     await fs.writeFile(path.join(root, 'untouched.rs'), 'fn foo() {}');
+    await fs.writeFile(path.join(root, 'untouched.rb'), 'def foo; end');
     await fs.writeFile(path.join(root, 'many.md'), Array.from({length: 250}, (_, n) =>
         'x'.repeat(n % 2 ? 1900 : 300)).join('\n'));
     await page.locator('#connect').click();
@@ -219,8 +603,16 @@ test('per-tab previous page and coverage for mixed-language repositories', async
     await page.locator('#workspace-token').fill(token);
     await page.locator('#workspace-token').press('Enter');
     await page.getByRole('button', { name: 'Index coverage' }).click();
-    await expect(page.locator('#unsupported-list')).toContainText('untouched.rs');
+    await expect(page.locator('#unsupported-list')).toContainText('untouched.rb');
+    await expect(page.locator('#unsupported-list')).not.toContainText('untouched.rs');
     await page.locator('#coverage-details button').click();
+    await page.locator('#node-language').selectOption('Rust');
+    await expect(page.locator('#graph-summary')).toContainText('1 of');
+    await page.locator('#file-list [data-path="untouched.rs"]').click();
+    await expect(page.locator('#file-language')).toHaveText('Rust');
+    await expect(page.locator('#source')).toContainText('fn foo()');
+    await expect(page.locator('#source .keyword')).toContainText('fn');
+    await page.locator('#node-language').selectOption('');
     await page.locator('#file-list [data-path="many.md"]').click();
     await expect(page.locator('#line-range')).toContainText('of 250');
     const ranges = [];
@@ -233,4 +625,63 @@ test('per-tab previous page and coverage for mixed-language repositories', async
         await page.locator('#previous-lines').click();
         await expect(page.locator('#line-range')).toHaveText(range);
     }
+});
+
+test('project bar, map centering and agent scope follow the sample selection', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('#repo-mode')).toHaveText('Sample project');
+    const canvas = page.locator('#network-canvas');
+    await page.locator('#file-list [data-path="app/orders.py"]').click();
+    await expect(page.locator('#file-name')).toHaveText('orders.py');
+    await page.locator('#recenter').click();
+    await expect.poll(async () => {
+        const box = await canvas.boundingBox();
+        await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
+        return canvas.getAttribute('title');
+    }).toBe('app/orders.py');
+    await page.locator('#agent-access').click();
+    await expect(page.locator('#connections-page')).toContainText('map filters do not restrict access');
+    await expect(page.locator('#connection-status')).toContainText('no MCP endpoint');
+    await page.locator('#account-close').click();
+    await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
+    await page.locator('#repo-access').click();
+    await expect(page.locator('#workspace-id')).toBeVisible();
+});
+
+test('handoff preview limits source to an explicit opt-in and resets on dismissal', async ({ page }) => {
+    await page.locator('#handoff-open').click();
+    const preview = page.locator('#handoff-content');
+    await expect(preview).toHaveValue(/app\/checkout.py:1–18/);
+    await expect(preview).toHaveValue(/tests\/test_checkout.py/);
+    await expect(preview).not.toHaveValue(/def checkout/);
+    await page.locator('#handoff-source').check();
+    await expect(preview).toHaveValue(/7: def checkout/);
+    await page.keyboard.press('Escape');
+    await page.locator('#handoff-open').click();
+    await expect(preview).not.toHaveValue(/def checkout/);
+});
+
+test('docked explorer and inspector preserve selection across resizing and focused views', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const map = page.locator('#network-canvas');
+    const initial = await map.boundingBox();
+    await page.locator('#hide-inspector').click();
+    await page.locator('#toggle-nav').click();
+    await expect(page.locator('#file-scroll')).toBeHidden();
+    await expect.poll(async () => (await map.boundingBox()).width).toBeGreaterThan(initial.width);
+    await page.keyboard.press('/');
+    await expect(page.locator('#filter')).toBeFocused();
+    await page.locator('#filter').fill('total_for');
+    await page.locator('#file-list [data-path="app/pricing.py"]').click();
+    await page.locator('#selection-source').click();
+    await expect(page.locator('#source')).toContainText('def total_for');
+    const inspector = page.getByRole('complementary', {name:'File inspector'});
+    const width = (await inspector.boundingBox()).width;
+    await page.getByRole('separator', {name:'Resize inspector'}).press('ArrowLeft');
+    await expect.poll(async () => (await inspector.boundingBox()).width).toBeGreaterThan(width);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#source')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.locator('#file-name')).toHaveText('pricing.py');
+    await expect(page.locator('#network-canvas')).toBeVisible();
 });

@@ -17,7 +17,7 @@ function partition(items, width = 1, height = 1) {
 function repositoryViews({ create, host, fetchFolder, openFile, filterLanguage }) {
     let generation = 0;
     const size = count => count + (count === 1 ? ' file' : ' files');
-    const colors = ['#168bff', '#17c1da', '#7768ff', '#41b891', '#e09e42', '#b276e8', '#e47086'];
+    const colors = ['#93bcff', '#ffc47e', '#6ed7eb', '#bc9aff', '#6ce6bb', '#eb91be', '#a8b5ca'];
     function action(text, click) {
         const button = create('button', '', text);
         button.addEventListener('click', click);
@@ -81,7 +81,8 @@ function repositoryViews({ create, host, fetchFolder, openFile, filterLanguage }
         let used = 0;
         const segments = [];
         Object.entries(map.counts).sort((a,b) => b[1] - a[1]).forEach(([language, count], index) => {
-            const color = colors[index % colors.length];
+            const known = ['Python', 'Java', 'Go', 'Markdown', 'TypeScript', 'JavaScript'];
+            const color = known.includes(language) ? 'var(--' + language.toLowerCase() + ')' : colors[index % colors.length];
             const percent = count / map.total * 100;
             segments.push(color + ' ' + used + '% ' + (used + percent) + '%');
             used += percent;
@@ -90,7 +91,7 @@ function repositoryViews({ create, host, fetchFolder, openFile, filterLanguage }
             button.append(create('strong', '', language), create('span', '', size(count)), create('small', '', percent.toFixed(1) + '%'));
             list.append(button);
         });
-        if (used < 100) { segments.push('#333 ' + used + '% 100%'); }
+        if (used < 100) { segments.push('#333333 ' + used + '% 100%'); }
         donut.style.background = 'conic-gradient(' + segments.join(',') + ')';
         chart.append(donut, list);
         host.replaceChildren(chart);

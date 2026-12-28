@@ -2,16 +2,18 @@
 
 // Store the preferred widths separately from the clamped widths for smaller windows.
 module.exports = function panelSizes(workspace, handles, read, save) {
-    const minimum = [168, 265];
-    const defaults = [205, 350];
-    const preferred = defaults.map((fallback, i) => Number(read('panel' + i)) || fallback);
+    const minimum = [214, 300];
+    const defaults = [260, 372];
+    const preferred = defaults.map((_, i) => Number(read('panel' + i)) || undefined);
     let sizes = [], max = [];
     function layout() {
-        const room = workspace.clientWidth - 365;
+        const room = workspace.clientWidth - 414;
+        const initial = workspace.clientWidth < 1180 ? [228, 320] : defaults;
         if (room < minimum[0] + minimum[1]) { return; }
-        const size = (i, limit) => Math.max(minimum[i], Math.min(preferred[i], limit));
+        const size = (i, limit) => Math.max(minimum[i], Math.min(preferred[i] ?? initial[i], limit));
         sizes[0] = size(0, room - minimum[1]);
         sizes[1] = size(1, room - sizes[0]);
+        document.body.style.setProperty('--library-width', sizes[0] + 'px');
         handles.forEach((handle,i) => {
             max[i] = room - sizes[1-i];
             workspace.style.setProperty(i ? '--inspector' : '--explorer', sizes[i] + 'px');
@@ -39,7 +41,7 @@ module.exports = function panelSizes(workspace, handles, read, save) {
         handle.addEventListener('lostpointercapture', () => {
             if (drag) { save('panel' + i, preferred[i]); drag = undefined; }
         });
-        handle.addEventListener('dblclick', () => { change(defaults[i]); save('panel' + i, preferred[i]); });
+        handle.addEventListener('dblclick', () => { preferred[i] = undefined; save('panel' + i, ''); layout(); });
         handle.addEventListener('keydown', e => {
             const step = (e.shiftKey ? 40 : 10) * direction;
             const next = { ArrowLeft:sizes[i]-step, ArrowRight:sizes[i]+step, Home:minimum[i], End:max[i] }[e.key];
@@ -51,5 +53,5 @@ module.exports = function panelSizes(workspace, handles, read, save) {
     });
     new ResizeObserver(layout).observe(workspace);
     layout();
-    return () => { defaults.forEach((value,i) => { preferred[i] = value; save('panel' + i, value); }); layout(); };
+    return () => { defaults.forEach((_,i) => { preferred[i] = undefined; save('panel' + i, ''); }); layout(); };
 };

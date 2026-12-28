@@ -1,0 +1,199 @@
+/* Touch navigation and full-screen panels. Desktop workbench rules stay separate. */
+.mobile-map-actions, #mobile-map-summary, #mobile-map-results, #mobile-file-actions,
+#mobile-projects, #graph-file-list { display: none; }
+
+@media (max-width: 1080px) {
+  .workspace { grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 56px); }
+  .panes { position: fixed; inset: auto 0 0 var(--sidebar); z-index: 3; height: 56px; border: 0; border-top: 1px solid var(--border); padding: 4px 8px; }
+  .panes button { flex: 1; flex-direction: column; gap: 3px; min-height: 44px; border-radius: 8px; font-size: 11px; }
+  .panes .icon { width: 20px; height: 20px; }
+}
+
+@media (max-width: 730px) {
+  :root { --mobile-header: calc(56px + env(safe-area-inset-top)); --mobile-tabs: calc(60px + env(safe-area-inset-bottom)); }
+  body { height: var(--app-height, 100dvh); overflow: hidden; overscroll-behavior-y: none; }
+  body.keyboard-open { --mobile-tabs: 0px; }
+  .mobile-head { height: var(--mobile-header); padding: env(safe-area-inset-top) 12px 0; gap: 8px; }
+  .mobile-heading { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .mobile-heading strong { font-size: 10px; font-weight: 500; color: var(--muted); letter-spacing: .06em; }
+  #mobile-title { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; }
+  #menu-open, #mobile-connect { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 12px; border-color: transparent; background: transparent; color: #c7cbd4; }
+  #mobile-connect { font-size: 0; }
+  #mobile-connect .icon { width: 20px; height: 20px; }
+  .workspace, #account, .web-home { height: calc(var(--app-height, 100dvh) - var(--mobile-header) - var(--mobile-tabs)); min-height: 0; overflow: hidden; }
+  #account, .web-home { overflow-y: auto; overscroll-behavior: contain; }
+  .panes { inset: auto 0 var(--keyboard-inset, 0px); height: var(--mobile-tabs); padding: 4px 10px calc(4px + env(safe-area-inset-bottom)); background: var(--base); }
+  .panes button, #mobile-projects { display: flex; padding: 4px 8px; min-height: 48px; gap: 4px; color: var(--muted); background: transparent; border: 0; }
+  .panes button[aria-pressed=true] { color: var(--ink); background: #27292f; }
+  .panes button[aria-pressed=true] .icon { color: var(--accent); }
+  .panes .icon { width: 22px; height: 22px; }
+  .keyboard-open .panes { display: none; }
+  .files, .inspector, .diagram { min-height: 0; overscroll-behavior: contain; }
+  .diagram-header { display: grid; grid-template-columns: minmax(0,1fr) auto; min-height: 64px; padding: 6px 12px; gap: 0 8px; }
+  #mobile-graph-view { grid-area: 1 / 1; width: min(190px,100%); margin: 0; min-height: 34px; padding: 4px 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; }
+  #mobile-map-summary { display: block; grid-area: 2 / 1; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+  #mobile-map-summary #graph-summary { max-width: none; display: block; }
+  .mobile-map-actions { display: flex; grid-area: 1 / 2 / span 2; gap: 4px; align-items: center; }
+  .mobile-map-actions button { width: 44px; height: 44px; padding: 11px; position: relative; background: transparent; border-color: transparent; }
+  .mobile-map-actions .icon { width: 21px; height: 21px; }
+  #mobile-filter-count { position: absolute; right: 0; top: 0; min-width: 16px; padding: 2px; background: var(--border); color: var(--accent); font-size: 10px; border-radius: 5px; }
+  .diagram-header .diagram-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .diagram-header .diagram-actions:has(#trace-imports[hidden]) { display: contents; }
+  .diagram-header #back, .diagram-header #refresh { display: none; }
+  .diagram-header #stale-index:not([hidden]) { grid-column: 1 / -1; min-height: 44px; }
+  #graph-tools { display: none; }
+  #mobile-map-results { display: block; flex: none; }
+  #mobile-map-results:empty { display: none; }
+  #mobile-map-results #graph-matches { position: static; margin: 6px 10px; padding: 4px 6px; }
+  #mobile-map-results #graph-match-count { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #mobile-map-results #graph-matches button { min-width: 44px; min-height: 40px; }
+  .diagram:has(#network-view:not([hidden])) .diagram-frame { min-height: 60px; }
+  .graph-controls { align-self: flex-end; margin: 4px 12px; padding: 0; border: 0; background: transparent; }
+  .graph-controls button { min-width: 44px; min-height: 40px; }
+  #selection-bar { margin: 0; padding: 10px 12px; gap: 8px; background: var(--base); border-top: 1px solid var(--border); }
+  #selection-name { font: 600 13px var(--code); }
+  #selection-counts { font-size: 11px; }
+  #selection-bar .relationship-key { display: none; }
+  #selection-bar #selection-source { min-height: 44px; padding: 10px 13px; font-size: 12px; }
+  #mobile-file-actions { display: inline-flex; min-width: 44px; min-height: 44px; padding: 10px; border: 0; background: transparent; }
+  #selection-bar #mobile-file-actions .icon { display: block; width: 20px; height: 20px; }
+  .files-header { padding: 16px 14px 8px; }
+  .files-title { min-height: 44px; border: 0; }
+  .files-title h1 { font-size: 22px; }
+  .files-title #file-location, .files-title #collapse-folders { min-width: 44px; min-height: 44px; }
+  .workspace-name { display: none; }
+  .filter-box { margin-bottom: 8px; }
+  #filter, #language { min-height: 46px; font-size: 16px; }
+  .filter-box kbd { display: none; }
+  .file-list { padding-inline: 8px; }
+  .folder-tree .file-row { min-height: 46px; padding-block: 10px; gap: 10px; }
+  .file-row .file-label strong { font-size: 14px; }
+  .folder-tree .directory-name { font-size: 14px; font-weight: 550; }
+  .files-footer { padding: 10px 14px; font-size: 11px; }
+  .file-scroll { flex: 1; overscroll-behavior: contain; }
+  .inspector-head { min-height: 48px; padding-inline: 8px; flex: none; }
+  .inspector-head [role=tablist] { width: 100%; justify-content: space-around; }
+  .inspector-head [role=tab] { min-height: 46px; font-size: 13px; flex: 1; padding-inline: 7px; }
+  .file-heading { padding: 12px 14px; }
+  #file-name { font-size: 16px; }
+  #copy-path { min-width: 44px; min-height: 44px; }
+  .editor-tab button { min-height: 44px; }
+  .editor-tab button:last-child { min-width: 44px; }
+  #symbols .symbol, .source-controls button, #impact { min-height: 44px; }
+  #symbols .symbol { padding: 10px; }
+  .source-controls { flex: none; gap: 8px; padding: 8px 12px; }
+  .source-controls button { flex: 1; }
+  .source { overscroll-behavior: contain; }
+  .source:focus-visible { outline-offset: -2px; }
+  #sidebar { inset: auto 0 var(--keyboard-inset, 0px); width: 100%; max-height: calc(var(--app-height,100dvh) - 28px); padding: 4px 16px calc(16px + env(safe-area-inset-bottom)); border: 1px solid var(--border); border-radius: 16px 16px 0 0; overflow: auto; }
+  .side-head { min-height: 52px; }
+  .side-group button { min-height: 48px; font-size: 14px; padding-inline: 12px; }
+  #sidebar #connect { min-height: 46px; font-size: 16px; }
+  #toggle-nav { min-width: 44px; min-height: 44px; }
+  .compact-nav .side-head { flex-direction: row; }
+  dialog:not(#account) { position: fixed; inset: auto 0 var(--keyboard-inset, 0px); width: 100%; max-width: none; max-height: calc(var(--app-height,100dvh) - 16px); margin: 0; border: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--base); overflow: auto; overscroll-behavior: contain; }
+  dialog .dialog-inner { padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
+  dialog .dialog-head { margin-bottom: 16px; padding-bottom: 12px; }
+  dialog .dialog-head h2 { font-size: 19px; font-weight: 600; }
+  dialog .dialog-head button { min-height: 44px; min-width: 44px; }
+  dialog input, dialog select, #connect-form input { min-height: 46px; font-size: 16px; }
+  dialog label { font-size: 13px; line-height: 1.6; }
+  .sheet-intro { color: var(--muted); font-size: 13px; line-height: 1.5; margin-bottom: 16px; }
+  .sheet-primary { width: 100%; min-height: 46px; margin-top: 16px; }
+  #mobile-search-slot #graph-search { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; max-width: none; }
+  #mobile-search-slot #graph-search input { grid-column: 1 / -1; width: 100%; flex-basis: auto; height: 48px; }
+  #mobile-search-slot #graph-search select { display: block; width: 100%; order: 0; flex-basis: auto; height: 46px; font-size: 16px; }
+  #mobile-search-slot #graph-search button { min-height: 46px; }
+  #mobile-search-slot #graph-filters-toggle { display: none; }
+  #mobile-search-slot #graph-matches { position: static; margin-top: 12px; }
+  #mobile-search-slot #graph-match-count { overflow-wrap: anywhere; }
+  #mobile-search-slot #graph-matches button { min-width: 44px; min-height: 44px; }
+  #mobile-map-slot .graph-assistance { display: flex; flex-direction: column; width: 100%; align-items: stretch; }
+  #mobile-map-slot #browse-graph, #mobile-map-slot #graph-help summary { min-height: 48px; justify-content: flex-start; padding: 12px; font-size: 15px; }
+  #mobile-map-slot #graph-help { order: 2; width: 100%; }
+  #mobile-map-slot #graph-help[open] p { font-size: 13px; padding: 12px; line-height: 1.7; }
+  #mobile-file-path { font: 14px/1.7 var(--code); overflow-wrap: anywhere; }
+  #mobile-file-counts { color: var(--muted); margin: 8px 0 16px; font-size: 13px; }
+  #mobile-file-slot button, .sheet-row { display: flex; min-height: 48px; width: 100%; justify-content: flex-start; padding: 12px; margin-top: 8px; font-size: 14px; }
+  #graph-file-options, #graph-file-open, #graph-files-dialog label[for=graph-file-options] { display: none; }
+  #graph-file-list { display: grid; gap: 0; max-height: min(48dvh,380px); overflow: auto; margin-block: 12px; border-top: 1px solid var(--border); }
+  .graph-picker-row { display: grid; gap: 4px; width: 100%; min-height: 56px; padding: 12px 4px; text-align: left; color: var(--ink); border: 0; border-bottom: 1px solid var(--border); background: transparent; font: 13px/1.5 var(--code); overflow-wrap: anywhere; }
+  .graph-picker-row small { color: var(--muted); font: 11px/1.5 system-ui; }
+  .graph-picker-row[aria-current=true] { background: #27292f; }
+  .home-panel, .account-shell { width: 100%; padding: 20px 16px; }
+  #home-title, #account-heading { font-size: 26px; }
+  .home-actions > :is(a,button) { min-height: 46px; }
+  .repo-card .diagram-actions button { min-height: 44px; }
+  .notice { bottom: calc(var(--mobile-tabs) + 10px); right: 12px; max-width: calc(100% - 24px); }
+}
+@media (max-width:730px) {
+  #network-retry, #source-retry, #trace-imports, #close-trace { min-height: 44px; }
+}
+@media (max-width:730px) {
+  .panes button { transition: none; }
+  .panes button[aria-pressed=false] { background: transparent; }
+  .panes #mobile-projects[aria-pressed=true] { background: #27292f; }
+  #mobile-search-slot #graph-search > button:not([type]) { display: none; }
+  #mobile-search-slot #reset-network { grid-column: 1 / -1; }
+}
+#mobile-match-clear { display: none; }
+@media (max-width:730px) {
+  #mobile-map-results #mobile-match-clear { display: inline-flex; min-width: 44px; min-height: 44px; }
+  .file-row, .account-shell button, .setting select, #account-close { min-height: 46px; }
+  .setting select, #profile-form input { font-size: 16px; }
+  #mobile-graph-view { min-height: 44px; }
+  .graph-controls button { min-height: 44px; }
+  #mobile-connect { gap: 0; }
+}
+
+@media (max-width:730px) {
+  #filter { padding-right: 54px; }
+  #clear-filter { width: 44px; height: 44px; inset-block: 1px; right: 1px; }
+}
+
+@media (min-width:731px) and (max-width:1080px) {
+  .workspace { height: calc(100dvh - 124px); }
+}
+@media (max-width:730px) {
+  .mobile-head, .panes, #sidebar, dialog:not(#account) { background: var(--paper); border-color: var(--border); }
+  #selection-bar { background: var(--paper); border-color: var(--border); }
+  .panes button[aria-pressed=true] { color: var(--accent); background: var(--accent-bg); }
+}
+@media(max-width:1080px) {
+  .inspector { border:0; border-radius:0; }
+  .panes { background:#181a20ea; border-color:var(--border); }
+  .panes button { border-radius:18px; }
+  .panes button[aria-pressed=true] { color:var(--accent); background:var(--accent-bg); }
+}
+@media(max-width:730px) {
+  #sidebar, .mobile-head, .panes { background:#181a20ea; border-color:var(--border); }
+  dialog:not(#account) { border-radius:26px 26px 0 0; }
+  #sidebar { inset:0 auto var(--keyboard-inset,0px) 0; width:min(320px,88vw); max-height:none; border:0; border-right:1px solid var(--divider); border-radius:0; padding-top:env(safe-area-inset-top); }
+  .menu-open #nav-shade { background:#17283c35; }
+  .menu-open #sidebar { background-color:#181a20ea; background-image:var(--sidebar-light); }
+  .mobile-heading strong { color:var(--muted); font-size:11px; }
+  .mobile-head #menu-open:hover, .mobile-head #mobile-connect:hover { background:var(--accent-bg); color:var(--accent); }
+  .account-shell .setting { padding:12px; font-size:13px; }
+  .account-shell .setting select { max-width:100%; }
+  .side-head .brand { margin-right:auto; }
+  #shortcuts-page .setting { gap:6px; }
+  #selection-bar .selection-info { gap:3px; }
+  .file-actions #copy-path { padding:10px; }
+  .file-actions #copy-path .icon { width:19px; height:19px; }
+  #sidebar .side-group button { font-size:14px; }
+  #sidebar #connect { border-radius:24px; }
+  .mobile-head { border-bottom:1px solid var(--divider); }
+  .panes #mobile-projects[aria-pressed=true], .panes button[aria-pressed=true] { background:var(--accent-bg); color:var(--accent); }
+  #selection-bar { background:#181a20ea; border:0; border-radius:20px; margin:6px 10px 10px; box-shadow:var(--shadow); }
+  #selection-bar .relationship-key { display:none; }
+  #selection-bar #selection-source { background:var(--action); color:#121418; }
+  #mobile-title, #menu-open, #mobile-connect { color:var(--ink); }
+  #mobile-connect { background:#282a32; border-radius:50%; }
+  #mobile-map-slot #graph-help summary { gap:8px; }
+  #handoff-open { min-height:44px; }
+  .file-label strong { font-size:14px; }
+  #file-path { grid-column:2; }
+  #mobile-graph-view { color:var(--ink); }
+  .diagram-header { padding:6px 16px; }
+  .graph-controls { margin:4px auto; background:#27292f; padding:2px; }
+}

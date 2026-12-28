@@ -2,13 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#101114">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>CodeMap · Graph workspace</title>
   <link rel="stylesheet" href="/workbench.css">
+  <link rel="stylesheet" href="/mobile.css">
   <script src="/workbench.js" defer></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true"><defs>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
     <symbol id="i-graph" viewBox="0 0 24 24"><path d="M9 3h6v6H9zM2 15h6v6H2zM16 15h6v6h-6zM12 9v3M5 15v-3h14v3"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></symbol>
@@ -37,30 +41,35 @@
     <symbol id="i-recent" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2"/></symbol>
     <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/></symbol>
     <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="19" r="2"/><path d="m6.5 6.5 3.5 3.5m4 4 3.5 3.5m-11 0 3.5-3.5m4-4 3.5-3.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2"/></symbol>
+    <symbol id="i-inspect" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1-1.5 2M12 16h.01"/></symbol>
   </defs></svg>
   <header class="mobile-head">
     <button id="menu-open" class="quiet" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg aria-hidden="true" class="icon"><use href="#i-panel"/></svg></button>
-    <strong>CodeMap</strong><span id="mobile-title"></span>
-    <button class="primary" id="mobile-connect"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Connect</button>
+    <div class="mobile-heading"><strong>CodeMap</strong><span id="mobile-title"></span></div>
+    <button class="primary" id="mobile-connect" aria-label="Connect a repository"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Connect</button>
   </header>
   <button id="nav-shade" aria-label="Dismiss navigation" tabindex="-1"></button>
   <nav id="sidebar" aria-label="Main navigation">
     <div class="side-head">
-    <a class="brand" href="/" aria-label="CodeMap home"><svg class="logo" aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><path d="M1 10 18 1l17 9-17 9zM1 18l5-2.7L18 22l12-6.7 5 2.7-17 9zM1 26l5-2.7L18 30l12-6.7 5 2.7-17 9z"/></svg><span>CodeMap</span></a>
+    <a class="brand" href="/" aria-label="CodeMap home"><svg class="logo" aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><path d="M2 9 12 3v24L2 33zm13-6 9 5v25l-9-6zm12 5 8-5v24l-8 6z"/></svg><span>CodeMap</span></a>
       <button id="toggle-nav" aria-label="Collapse sidebar" title="Collapse sidebar" aria-expanded="true"><svg aria-hidden="true" class="icon"><use href="#i-panel"/></svg></button>
     </div>
-    <button class="primary" id="connect" aria-labelledby="connect-label" type="button"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg><span id="connect-label">Connect workspace</span></button>
+    <button class="primary" id="connect" title="Connect workspace" aria-labelledby="connect-label" type="button"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg><span id="connect-label">Connect workspace</span></button>
+    <div id="account-access" hidden>
+      <span id="account-user" hidden></span>
+    </div>
     <div class="side-group">
       <button id="dashboard" title="Dashboard" aria-label="Dashboard"><svg aria-hidden="true" class="icon"><use href="#i-grid"/></svg><span>Dashboard</span></button>
       <button id="project-nav" title="Workspace" aria-label="Workspace"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg><span>Workspace</span></button>
+      <button data-page="pilot" title="Service catalog" aria-label="Service catalog"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Service catalog</span></button>
       <button data-page="recent" title="Recent files" aria-label="Recent files"><svg aria-hidden="true" class="icon"><use href="#i-recent"/></svg><span>Recent files</span></button>
       <button data-page="connections" title="Agent connections" aria-label="Agent connections"><svg aria-hidden="true" class="icon"><use href="#i-agent"/></svg><span>Agent connections</span></button>
       <button data-page="usage" title="Usage" aria-label="Usage"><svg aria-hidden="true" class="icon"><use href="#i-chart"/></svg><span>Usage</span></button>
     </div>
     <div class="side-group side-bottom">
-      <button data-page="shortcuts" title="Shortcuts" aria-label="Shortcuts"><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg><span>Shortcuts</span></button>
       <button data-page="settings" title="Settings" aria-label="Settings"><svg aria-hidden="true" class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
-      <button data-page="profile" title="Profile" aria-label="Profile"><b id="avatar">G</b><span>Profile</span></button>
     </div>
   </nav>
 
@@ -69,40 +78,29 @@
       <div class="dialog-head"><button class="quiet" id="account-close"><svg aria-hidden="true" class="icon"><use href="#i-back"/></svg>Return</button></div>
       <section>
         <h1 id="account-heading" tabindex="-1"></h1>
+        <div id="pilot-page" hidden>
+          <p id="pilot-subtitle">Services, ownership and the work around them.</p>
+          <div id="pilot-tabs" class="pilot-tabs" role="group" aria-label="Platform views"></div>
+          <p id="pilot-status" role="status" aria-live="polite"></p>
+          <div id="pilot-content"></div>
+        </div>
         <div id="recent-page" hidden>
           <p id="recent-message"></p>
           <div id="recent-list"></div>
           <button class="quiet" id="recent-clear">Clear recent files</button>
         </div>
         <div id="connections-page" hidden>
-          <p>Choose a repository to create or revoke an MCP connection. Local endpoints are accessible to agents on this computer.</p>
+          <div class="scope-note">
+            <svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>
+            <div><h2>Repository access</h2><p>Agents can read indexed source and shared memory across the connected repository. The current map filters do not restrict access.</p></div>
+          </div>
           <div id="connection-list"></div>
           <p role="status" id="connection-status"></p>
+          <p id="connection-verified" role="status"></p>
           <div class="home-actions">
             <button class="primary" id="connection-manage">Connect repository</button>
             <button class="quiet" id="agents" hidden>Workspace MCP URL</button>
           </div>
-        </div>
-        <div id="shortcuts-page" hidden>
-          <p>Use these shortcuts in a project.</p>
-          <div class="setting">Zoom the focused network or fit all files <kbd>+ / − / 0</kbd></div>
-          <div class="setting">Navigate files on the focused network <kbd>← →</kbd></div>
-          <div class="setting">Resize a focused panel divider <kbd>← →</kbd></div>
-          <div class="setting">Search files and symbols <kbd>/</kbd></div>
-          <div class="setting">Move through the file tree <kbd>↑ ↓</kbd></div>
-          <div class="setting">Collapse or expand a folder <kbd>← →</kbd></div>
-          <div class="setting">First or last item in the tree <kbd>Home / End</kbd></div>
-          <div class="setting">Open a focused file <kbd>Enter</kbd></div>
-          <div class="setting">Switch focused inspector tabs <kbd>← →</kbd></div>
-          <div class="setting">Clear search, restore panels, or return from a page <kbd>Esc</kbd></div>
-        </div>
-        <div id="profile-page">
-          <div class="setting"><div><h2 id="profile-login">Guest</h2><p id="profile-description"></p></div>
-          <a id="profile-signin" class="primary" href="/github/ui/sign-in">Sign in with GitHub</a>
-          <button class="quiet" id="profile-manage">Manage access</button></div>
-          <div class="setting"><div><h2>Display name</h2><p>Used for your profile in this browser.</p></div>
-          <form id="profile-form"><input aria-label="Display name" id="display-name" maxlength="40" autocomplete="off"><button class="primary">Save</button></form></div>
-          <p id="profile-message" role="status"></p>
         </div>
         <div id="usage-page" hidden>
           <p>Activity in this tab since reload, including the sample. File opens exclude automatic selections, paging and refreshes.</p><div id="metrics"></div>
@@ -111,12 +109,49 @@
           <button class="quiet" id="reset-usage">Reset activity</button>
         </div>
         <div id="settings-page" hidden>
-          <p>Preferences are saved in this browser.</p>
+          <p class="settings-intro">Manage your account, connections and workspace preferences.</p>
+          <section class="settings-group" aria-labelledby="settings-account-title">
+            <h2 id="settings-account-title">Account</h2>
+        <div id="profile-page">
+          <div class="setting settings-identity"><b id="avatar" aria-hidden="true">G</b><div><h3 id="profile-login">Guest</h3><p id="profile-description"></p></div>
+          <a id="profile-signin" class="primary" href="/auth/sign-in">Sign in</a>
+          </div>
+          <p id="profile-provider" hidden>Powered by NetGarage</p>
+          <div class="setting"><div><h2>Display name</h2><p>Used for your profile in this browser.</p></div>
+          <form id="profile-form"><input aria-label="Display name" id="display-name" maxlength="40" autocomplete="off"><button class="primary">Save</button></form></div>
+          <p id="profile-message" role="status"></p>
+        </div>
+          </section>
+          <section class="settings-group" aria-labelledby="settings-github-title">
+            <h2 id="settings-github-title">GitHub connection</h2>
+            <p id="settings-github-status">Connect GitHub to choose your repositories.</p>
+            <div class="settings-actions"><button class="quiet" id="profile-manage">Connect GitHub</button><button class="quiet" id="profile-github-disconnect" hidden>Disconnect GitHub</button></div>
+          </section>
+          <section class="settings-group" aria-labelledby="settings-preferences-title">
+            <h2 id="settings-preferences-title">Workspace preferences</h2>
+            <p>Preferences are saved in this browser.</p>
           <label class="setting">Default graph for new projects<select id="default-graph"></select></label>
           <label class="setting">Editor font size<select id="font-size"><option>11</option><option>12</option><option>13</option><option>14</option><option>16</option></select></label>
           <label class="setting">Show line numbers<input id="numbers" type="checkbox"></label>
           <label class="setting">Show graph grid<input id="grid" type="checkbox"></label>
           <button id="restore-settings" class="quiet">Restore defaults</button>
+          </section>
+          <details class="settings-group settings-shortcuts"><summary>Keyboard shortcuts</summary>
+        <div id="shortcuts-page">
+          <p>Use these shortcuts in a project.</p>
+          <div class="setting">Zoom, center selection or fit all files <kbd>+ / − / F / 0</kbd></div>
+          <div class="setting">Navigate files on the focused network <kbd>← →</kbd></div>
+          <div class="setting">Resize a focused panel divider <kbd>← →</kbd></div>
+          <div class="setting">Search files and symbols <kbd>/ or ⌘/Ctrl K</kbd></div>
+          <div class="setting">Move through the file tree <kbd>↑ ↓</kbd></div>
+          <div class="setting">Collapse or expand a folder <kbd>← →</kbd></div>
+          <div class="setting">First or last item in the tree <kbd>Home / End</kbd></div>
+          <div class="setting">Open a focused file <kbd>Enter</kbd></div>
+          <div class="setting">Switch focused inspector tabs <kbd>← →</kbd></div>
+          <div class="setting">Clear search, restore panels, or return from a page <kbd>Esc</kbd></div>
+        </div>
+          </details>
+          <div class="settings-signout"><button class="quiet" id="profile-signout" hidden>Sign out</button></div>
         </div>
       </section>
     </div>
@@ -128,8 +163,13 @@
         <p id="eyebrow">Personal workspace</p>
         <h1 id="home-title" tabindex="-1">Dashboard</h1>
         <p id="home-intro">Connect a GitHub repository or explore the sample project.</p>
+        <ol id="signin-steps" class="signin-steps" aria-label="Getting started" hidden>
+          <li><span class="step-marker" aria-hidden="true">1</span><span>Sign in</span></li>
+          <li><span class="step-marker" aria-hidden="true">2</span><span>Connect GitHub</span></li>
+          <li><span class="step-marker" aria-hidden="true">3</span><span>Open a repository</span></li>
+        </ol>
         <div class="home-actions">
-          <a class="primary" id="home-sign-in" href="/github/ui/sign-in"><svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>Sign in with GitHub</a>
+          <a class="primary" id="home-sign-in" href="/auth/sign-in">Sign in</a>
           <button class="primary" id="home-repositories" type="button" hidden><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Add repository</button>
           <button class="quiet" id="home-resume" type="button" hidden>Reopen last workspace</button>
           <button class="quiet" id="home-sample" type="button"><svg aria-hidden="true" class="icon"><use href="#i-play"/></svg>Explore sample project</button>
@@ -156,56 +196,62 @@
         <div class="preview-grid">
           <button data-preview="network">
             <svg aria-hidden="true" viewBox="0 0 220 88">
-              <path stroke="#447fc7" fill="none" d="M28 38 79 23 110 55 166 35 197 60M52 69 110 55 146 10 166 35M28 38 52 69 79 23"/>
-              <g fill="#399aff"><circle cx="110" cy="55" r="9"/><circle cx="79" cy="23" r="7"/><circle cx="28" cy="38" r="4"/><circle cx="52" cy="69" r="5"/></g>
-              <g fill="#42ddbb"><circle cx="146" cy="10" r="5"/><circle cx="166" cy="35" r="7"/><circle cx="197" cy="60" r="5"/></g>
+              <path stroke="#8094b0" fill="none" d="M28 38 79 23 110 55 166 35 197 60M52 69 110 55 146 10 166 35M28 38 52 69 79 23"/>
+              <g fill="#2665d8"><circle cx="110" cy="55" r="9"/><circle cx="79" cy="23" r="7"/><circle cx="28" cy="38" r="4"/><circle cx="52" cy="69" r="5"/></g>
+              <g fill="#208d80"><circle cx="146" cy="10" r="5"/><circle cx="166" cy="35" r="7"/><circle cx="197" cy="60" r="5"/></g>
             </svg>
-            <strong>Network ↗</strong><span>Explore all indexed files.</span>
+            <strong>Network</strong><span>Explore all indexed files.</span>
           </button>
           <button data-preview="dependencies">
             <svg aria-hidden="true" viewBox="0 0 220 88">
-              <path d="M49 22C70 22 70 44 90 44M49 66C70 66 70 44 90 44M130 44C150 44 150 22 171 22M130 44C150 44 150 66 171 66" stroke="#339aff" fill="none"/>
-              <g fill="#111e2e" stroke="#4275a2"><rect x="14" y="13" width="35" height="18" rx="3"/><rect x="14" y="57" width="35" height="18" rx="3"/><rect x="171" y="13" width="35" height="18" rx="3"/><rect x="171" y="57" width="35" height="18" rx="3"/></g>
-              <rect x="90" y="33" width="40" height="22" rx="3" fill="#1458ad" stroke="#49aaff"/>
+              <path d="M49 22C70 22 70 44 90 44M49 66C70 66 70 44 90 44M130 44C150 44 150 22 171 22M130 44C150 44 150 66 171 66" stroke="#8b8b8b" fill="none"/>
+              <g fill="#e6eefb" stroke="#779bd4"><rect x="14" y="13" width="35" height="18" rx="3"/><rect x="14" y="57" width="35" height="18" rx="3"/><rect x="171" y="13" width="35" height="18" rx="3"/><rect x="171" y="57" width="35" height="18" rx="3"/></g>
+              <rect x="90" y="33" width="40" height="22" rx="3" fill="#2665d8" stroke="#2665d8"/>
             </svg>
-            <strong>Dependencies ↗</strong><span>Follow imports between files.</span>
+            <strong>Dependencies</strong><span>Follow imports between files.</span>
           </button>
           <button data-preview="folders">
             <svg aria-hidden="true" viewBox="0 0 220 88">
-              <rect x="29" y="10" width="79" height="68" rx="2" fill="#123e74"/>
-              <rect x="111" y="10" width="80" height="32" rx="2" fill="#12627d"/>
-              <rect x="111" y="45" width="38" height="33" rx="2" fill="#42489b"/>
-              <rect x="152" y="45" width="39" height="33" rx="2" fill="#17548f"/>
+              <rect x="29" y="10" width="79" height="68" rx="2" fill="#afcbfd"/>
+              <rect x="111" y="10" width="80" height="32" rx="2" fill="#8edace"/>
+              <rect x="111" y="45" width="38" height="33" rx="2" fill="#c2acf2"/>
+              <rect x="152" y="45" width="39" height="33" rx="2" fill="#4b4b4b"/>
             </svg>
-            <strong>Folder map ↗</strong><span>Compare folders by file count.</span>
+            <strong>Folder map</strong><span>Compare folders by file count.</span>
           </button>
           <button data-preview="languages">
             <svg aria-hidden="true" viewBox="0 0 220 88">
               <g transform="rotate(-90 110 44)" fill="none" stroke-width="11">
-                <circle cx="110" cy="44" r="29" stroke="#42489b"/>
-                <circle cx="110" cy="44" r="29" stroke="#17a6ce" stroke-dasharray="145 190"/>
-                <circle cx="110" cy="44" r="29" stroke="#168bff" stroke-dasharray="110 190"/>
+                <circle cx="110" cy="44" r="29" stroke="#c2acf2"/>
+                <circle cx="110" cy="44" r="29" stroke="#4786de" stroke-dasharray="145 190"/>
+                <circle cx="110" cy="44" r="29" stroke="#28a393" stroke-dasharray="110 190"/>
               </g>
             </svg>
-            <strong>Languages ↗</strong><span>Filter the explorer by language.</span>
+            <strong>Languages</strong><span>Filter the explorer by language.</span>
           </button>
         </div>
       </section>
     </div>
   </main>
 
+  <header class="project-bar">
+    <span id="page-context">Projects</span>
+    <button id="switch-project" title="Repository dashboard"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span id="repo-title"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+    <span id="repo-mode"></span>
+    <button id="show-inspector" class="quiet" title="Show inspector" aria-label="Show inspector" hidden><svg class="icon" aria-hidden="true"><use href="#i-inspect"/></svg></button>
+    <button class="quiet" id="agent-access"><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>Connect agent</button>
+    <div id="repo-access"></div>
+  </header>
   <main class="workspace" id="workspace">
-    <nav class="panes" aria-label="Workspace panels">
-      <button data-pane="files">Files</button><button data-pane="diagram" aria-pressed="true">Graph</button><button data-pane="inspector">Inspector</button>
-    </nav>
+
     <aside class="files" aria-label="Project files">
       <div class="files-header">
-        <div class="files-title"><h1><svg aria-hidden="true" class="icon"><use href="#i-folder"/></svg>Files</h1><span class="count" id="file-count">0</span><button class="quiet" id="file-location" type="button" disabled title="Reveal file" aria-label="Reveal file"><svg aria-hidden="true" class="icon"><use href="#i-target"/></svg></button><button class="quiet" id="collapse-folders" type="button" aria-label="Collapse all folders" title="Collapse all folders" disabled><svg aria-hidden="true" class="icon"><use href="#i-collapse"/></svg></button></div>
+        <div class="files-title"><h1><svg aria-hidden="true" class="icon"><use href="#i-folder"/></svg>Explorer</h1><span class="count" id="file-count">0</span><button class="quiet" id="file-location" type="button" disabled title="Reveal file" aria-label="Reveal file"><svg aria-hidden="true" class="icon"><use href="#i-target"/></svg></button><button class="quiet" id="collapse-folders" type="button" aria-label="Collapse all folders" title="Collapse all folders" disabled><svg aria-hidden="true" class="icon"><use href="#i-collapse"/></svg></button></div>
         <label class="filter-label" for="filter">Filter files or symbols</label>
         <div class="workspace-name" id="workspace-name"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span id="project-name">Sample project</span></div>
-        <div class="filter-box"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="filter" autocomplete="off" maxlength="200" placeholder="Files or symbols"><kbd id="filter-shortcut" aria-hidden="true">/</kbd><button type="button" id="clear-filter" aria-label="Clear file search" hidden>×</button></div>
+        <div class="filter-box"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="filter" autocomplete="off" maxlength="200" placeholder="Search files or symbols"><kbd id="filter-shortcut" aria-hidden="true">/</kbd><button type="button" id="clear-filter" aria-label="Clear file search" hidden>×</button></div>
         <label class="sr-only" for="language">Filter by language</label>
-        <select id="language"><option value="">All languages</option></select>
+        <select id="language" title="Filter files by language"><option value="">All languages</option></select>
         <p id="file-results" hidden>Search results</p>
       </div>
       <p id="file-message" class="file-message" aria-live="polite"></p>
@@ -220,6 +266,8 @@
     <section class="diagram" aria-labelledby="diagram-title">
       <div class="diagram-header">
         <h2 id="diagram-title" class="sr-only">Dependency graph</h2>
+        <select id="mobile-graph-view" aria-label="Graph view"><option value="network">Network</option><option value="dependencies">Dependencies</option><option value="folders">Folder map</option><option value="languages">Languages</option></select>
+        <div id="mobile-map-summary"></div><div class="mobile-map-actions"><button id="mobile-map-search" class="quiet" aria-label="Search and filter map"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span id="mobile-filter-count" hidden></span></button><button id="mobile-map-options" class="quiet" aria-label="Map tools"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button></div>
         <nav class="view-switch" aria-label="Graph type">
           <button data-graph="network" aria-pressed="true"><svg aria-hidden="true" class="icon"><use href="#i-network"/></svg>Network</button>
           <button data-graph="dependencies"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg>Dependencies</button>
@@ -228,6 +276,7 @@
         </nav>
         <div class="diagram-actions"><button class="quiet" id="trace-imports" type="button" disabled><svg aria-hidden="true" class="icon"><use href="#i-path"/></svg>Trace imports</button><button class="quiet" id="back" type="button" disabled aria-label="Back" title="Previous file"><svg aria-hidden="true" class="icon"><use href="#i-back"/></svg></button><button id="stale-index" class="quiet" hidden>Index changed · Reload</button><button class="quiet" id="refresh" type="button" hidden aria-label="Refresh" title="Refresh"><svg aria-hidden="true" class="icon"><use href="#i-refresh"/></svg></button></div>
       </div>
+      <div id="mobile-map-results"></div>
       <p id="diagram-description" role="status"></p>
       <section class="trace-panel" id="trace-panel" aria-labelledby="trace-title" hidden>
         <div class="diagram-actions"><h3 id="trace-title">Import path</h3><button class="quiet" id="close-trace" type="button">Dismiss</button></div>
@@ -235,36 +284,46 @@
         <ol id="trace-steps"></ol>
       </section>
       <div class="diagram-frame" id="diagram-frame">
-        <div id="network-view" hidden>
-          <form id="graph-search" role="search">
-            <input id="node-find" type="search" placeholder="Find in graph…" aria-label="Find file in graph">
-            <select id="node-folder" aria-label="Graph folder"></select>
-            <select id="node-language" aria-label="Graph language"></select>
-            <button class="quiet">Find</button>
+        <div id="network-view" hidden><p id="graph-announcement" class="sr-only" role="status" aria-atomic="true"></p>
+          <div id="graph-tools"><form id="graph-search" role="search">
+            <input id="node-find" type="search" placeholder="Find on map" aria-label="Find file in graph">
+            <select id="node-folder" title="Filter map by folder" aria-label="Graph folder"></select>
+            <select id="node-language" title="Filter map by language" aria-label="Graph language"></select>
+            <button class="quiet map-find" title="Find on map" aria-label="Find on map"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+            <button type="button" id="graph-filters-toggle" class="quiet" aria-expanded="false" aria-controls="node-folder node-language">Filters</button>
             <button type="reset" class="quiet" id="reset-network" aria-label="Clear graph filters" title="Clear graph filters" hidden>×</button>
           </form>
-          <canvas title="Nearby files have stronger structural connections through direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate." id="network-canvas" tabindex="0" aria-label="Repository network. Drag nodes, pan the background or scroll to zoom. Use left and right arrows to navigate files."></canvas>
-          <div id="network-key" aria-label="Top-level folders"></div>
-          <p id="network-status" role="status"></p>
+          <div id="graph-feedback">
+            <span id="graph-summary" role="status"></span>
+<div class="graph-assistance">          <details id="graph-help"><summary title="Map help" aria-label="Map help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help</span></summary><p id="graph-instructions">Select a file, then Open code. Solid teal arrows point to imports. Dashed violet arrows come from importers. Nearby files have stronger structural connections: direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate; shared connections affect placement without adding import arrows. These are static relationships, not runtime calls. Drag to pan, scroll or pinch to zoom. Use ← → to select files, Enter to open code, F to center the selection and 0 to fit. Browse files offers the same selection as a list.</p></details><button type="button" id="browse-graph" class="quiet" title="Browse files" aria-label="Browse files"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Browse files</span></button></div>
+          </div>
+          <div id="graph-matches" hidden><span id="graph-match-count" role="status"></span><button id="match-previous" class="quiet" aria-label="Previous matching file">←</button><button id="match-next" class="quiet" aria-label="Next matching file">→</button><button id="mobile-match-clear" class="quiet" type="button" aria-label="Clear map search">×</button></div>
+          </div><div id="network-stage"><canvas title="Nearby files have stronger structural connections through direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate." aria-describedby="graph-instructions graph-summary" id="network-canvas" tabindex="0" aria-label="Repository network. Drag nodes, pan the background or scroll to zoom. Use left and right arrows to navigate files."></canvas>
+          <div id="network-message"><p id="network-status" role="status"></p><button class="quiet" id="network-retry" hidden>Try again</button></div></div>
+
         </div>
         <div id="repository-graph" hidden></div>
         <div class="graph-inner" id="graph-inner">
           <canvas id="edges" aria-hidden="true"></canvas>
-          <div class="lane"><h3 id="incoming-label">Used by</h3><div class="nodes" id="incoming" aria-labelledby="incoming-label"></div></div>
+          <div class="lane"><h3 id="incoming-label">Imported by</h3><div class="nodes" id="incoming" aria-labelledby="incoming-label"></div></div>
           <div class="lane selected-lane"><h3>Selected file</h3><div class="nodes" id="center"></div></div>
           <div class="lane"><h3 id="outgoing-label">Imports</h3><div class="nodes" id="outgoing" aria-labelledby="outgoing-label"></div></div>
         </div>
       </div>
-      <div id="selection-bar" hidden>
-        <div class="selection-info"><strong id="selection-name"></strong><small id="selection-counts"></small></div>
-        <button class="quiet" id="selection-trace"><svg class="icon" aria-hidden="true"><use href="#i-path"/></svg>Trace imports</button>
-        <button class="primary" id="selection-source"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>View code</button>
-      </div>
+      <div class="map-dock">
       <div class="graph-controls">
         <button id="zoom-out" aria-label="Zoom out"><svg aria-hidden="true" class="icon"><use href="#i-minus"/></svg></button>
         <button id="zoom-reset" title="Reset zoom">100%</button>
         <button id="zoom-in" aria-label="Zoom in"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg></button>
+        <button id="recenter" title="Center selected file (F)" aria-label="Center selected file" disabled><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
         <button id="expand" aria-label="Expand graph" title="Expand graph" aria-pressed="false"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg></button>
+      </div>
+      <div id="selection-bar" hidden>
+        <div class="selection-info" role="status" aria-live="polite"><strong id="selection-name"></strong><small id="selection-counts"></small><small id="selection-visibility" hidden>Outside graph filters</small><small class="relationship-key"><span>Imports</span> <span>Imported by</span><span class="static-label">Static imports</span></small></div>
+        <button class="quiet" id="mobile-file-actions" aria-label="Selected file actions"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <button class="quiet" id="selection-trace"><svg class="icon" aria-hidden="true"><use href="#i-path"/></svg>Trace imports</button>
+        <button class="primary" id="selection-source" title="Open code" aria-label="Open code"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Open code</button>
+      </div>
       </div>
       <div class="diagram-footer"><span id="graph-legend"><span class="legend-line" aria-hidden="true">⟶</span> Static import</span><span id="revision"></span></div>
     </section>
@@ -278,19 +337,24 @@
           <button role="tab" id="links-tab" aria-controls="links-panel">Imports</button>
           <button role="tab" id="details-tab" aria-controls="details-panel">Details</button>
         </div>
-        <button class="quiet" id="expand-source" title="Expand source" aria-label="Expand source" aria-pressed="false"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg></button>
       </div>
-      <div class="file-heading" id="file-heading"><h3 id="file-name">Select a file</h3><p id="file-path"></p>
+      <div class="file-heading" id="file-heading"><span class="file-glyph" aria-hidden="true"><svg class="icon"><use href="#i-code"/></svg></span><h3 id="file-name">Select a file</h3><p id="file-path"></p>
+        <div class="file-actions">
+        <button class="quiet" id="hide-inspector" title="Hide inspector" aria-label="Hide inspector"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button class="quiet" id="expand-source" title="Expand source" aria-label="Expand source" aria-pressed="false"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg></button>
         <button class="quiet" id="copy-path" type="button" title="Copy path" aria-label="Copy path" disabled><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg></button>
+        </div>
       </div>
       <section id="details-panel" role="tabpanel" aria-labelledby="details-tab" hidden>
         <p id="file-language"></p><div id="file-summary"></div>
+      <p id="impact-scope"></p>
       <button class="quiet" id="impact" type="button" hidden>Check change impact</button>
       <section id="impact-report" class="impact-report" aria-live="polite" hidden></section>
       </section>
       <section id="links-panel" role="tabpanel" aria-labelledby="links-tab" hidden></section>
+      <div id="source-feedback" hidden><p id="source-message" role="status"></p><button id="source-retry" class="quiet" hidden>Try again</button><a id="source-auth" class="quiet" hidden>Sign in</a></div>
       <section id="code-panel" role="tabpanel" aria-labelledby="code-tab">
-      <div class="source-head"><h3>Source</h3><span id="line-range"></span></div>
+      <div class="source-head"><button id="handoff-open" class="quiet" disabled><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg>Prepare handoff</button><span id="line-range"></span></div>
       <div class="editor">
         <ul id="open-files" class="open-files" aria-label="Open files" hidden></ul>
         <pre class="source" id="source" tabindex="0" aria-label="Numbered source"></pre>
@@ -301,16 +365,27 @@
     </aside>
   </main>
 
+  <nav class="panes" aria-label="Workspace navigation">
+    <button data-pane="diagram" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg><span>Map</span></button>
+    <button data-pane="files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Files</span></button>
+    <button data-pane="inspector"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg><span>Code</span></button>
+    <button id="mobile-projects" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>Projects</span></button>
+  </nav>
+  <dialog id="mobile-search-sheet" class="mobile-sheet" aria-labelledby="mobile-search-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-search-title">Find in map</h2><button class="quiet" data-close-sheet="mobile-search-sheet">Done</button></div><p class="sheet-intro">Search filenames or filter the visible connections.</p><div id="mobile-search-slot"></div><button class="primary sheet-primary" id="mobile-search-apply">Show on map</button></div></dialog>
+  <dialog id="mobile-map-sheet" class="mobile-sheet" aria-labelledby="mobile-map-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-map-title">Map tools</h2><button class="quiet" data-close-sheet="mobile-map-sheet">Done</button></div><div id="mobile-map-slot"></div></div></dialog>
+  <dialog id="mobile-file-sheet" class="mobile-sheet" aria-labelledby="mobile-file-title" aria-describedby="mobile-file-path mobile-file-counts"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-file-title">Selected file</h2><button class="quiet" data-close-sheet="mobile-file-sheet">Done</button></div><p id="mobile-file-path"></p><p id="mobile-file-counts"></p><div id="mobile-file-slot"></div><button class="quiet sheet-row" id="mobile-file-dependencies">Show dependencies</button><button class="quiet sheet-row" id="mobile-file-copy">Copy file path</button></div></dialog>
+  <dialog id="graph-files-dialog" aria-labelledby="graph-files-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="graph-files-title">Files in this graph</h2><button class="quiet" id="graph-files-close" aria-label="Close file browser">Close</button></div><label for="graph-file-query">Filter by filename or path</label><input id="graph-file-query" type="search" placeholder="e.g. src/auth" autocomplete="off"><p id="graph-file-count" role="status"></p><label for="graph-file-options">Select a file to see its relationships</label><select id="graph-file-options" size="8"></select><div id="graph-file-list" role="region" aria-label="Matching graph files"></div><p id="graph-file-relations" role="status"></p><div class="dialog-actions"><button class="primary" id="graph-file-open">Select in graph</button></div></div></dialog>
   <dialog id="connect-dialog" aria-labelledby="connect-title">
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="connect-title">Connect a workspace</h2><button class="quiet" id="close-connect" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
       <section id="github-connection" hidden>
         <div id="github-welcome">
-          <p>Sign in to choose a GitHub repository and open its dependency graph.</p>
-          <a class="primary" id="github-sign-in" href="/github/ui/sign-in"><svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>Sign in with GitHub</a>
+          <p id="github-account-required" hidden>Sign in to CodeMap before connecting GitHub.</p>
+          <p>Connect GitHub to choose a repository and open its dependency graph.</p>
+          <a class="primary" id="github-sign-in" href="/github/ui/sign-in"><svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>Connect GitHub</a>
         </div>
         <div id="github-picker" hidden>
-          <div class="github-account"><p>Signed in as <strong id="github-account"></strong></p><button class="quiet" id="github-sign-out" type="button">Sign out</button></div>
+          <div class="github-account"><p>Signed in as <strong id="github-account"></strong></p><button class="quiet" id="github-settings" type="button">Connection settings</button></div>
           <div id="github-installations" hidden>
             <label for="github-installation">GitHub account or organization</label>
             <select id="github-installation"></select>
@@ -340,6 +415,17 @@
     </div>
   </dialog>
 
+  <dialog id="handoff" aria-labelledby="handoff-title">
+    <div class="dialog-inner">
+      <div class="dialog-head"><h2 id="handoff-title">Source handoff</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <p>Review the paths and index reference before sharing. Copying keeps this on your clipboard. No message is sent.</p>
+      <label for="handoff-content">Context for your agent</label>
+      <textarea id="handoff-content" readonly spellcheck="false"></textarea>
+      <label><input type="checkbox" id="handoff-source"> Include the displayed source page</label>
+      <button class="primary" id="handoff-copy">Copy handoff</button>
+      <p role="status" id="handoff-status"></p>
+    </div>
+  </dialog>
   <dialog id="agent-dialog" aria-labelledby="agent-title">
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="agent-title">Connect a coding agent</h2><button class="quiet" id="close-agents" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
@@ -362,14 +448,17 @@
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="web-agent-title">Connect an agent</h2><button class="quiet" id="web-agent-close" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
       <p id="web-agent-repo"></p>
-      <p>Add the MCP endpoint and bearer credential to an agent that supports remote Streamable HTTP MCP.</p>
+      <p>Create a connection, then copy the setup prompt into your agent. Agents with MCP configuration access can set it up for you.</p>
       <p id="web-agent-local"></p>
       <label>Connection name<input id="agent-name" maxlength="60" placeholder="My agent"></label>
       <label><input type="checkbox" id="agent-write"> Allow creating, editing and deleting shared memories for everyone in this repository</label>
-      <p>All connections can read indexed code and shared memory. Sign-out, expiry or a server restart ends access.</p>
+      <p>Account connections stay active across logout and deployments. GitHub access renews automatically. Disconnecting GitHub pauses access until the same GitHub account is reconnected. Use Revoke to end a connection.</p>
       <button class="quiet" id="agent-check" type="button">Check workspace access</button>
       <button class="primary" id="web-agent-create" type="button">Create connection</button>
       <div id="web-agent-result" hidden>
+        <button class="primary" id="web-agent-copy-prompt" type="button">Copy setup prompt</button>
+        <p>The prompt contains your connection credential. Paste it only into an agent you trust. Clients without setup access will provide manual instructions.</p>
+        <details><summary>View setup prompt</summary><textarea id="web-agent-prompt" aria-label="Agent setup prompt" readonly rows="8"></textarea></details>
         <label for="web-agent-url">MCP endpoint</label><input id="web-agent-url" readonly>
         <label for="web-agent-token">Bearer credential</label><input id="web-agent-token" readonly type="password">
         <button class="quiet" id="web-agent-copy" type="button">Copy credential</button>
