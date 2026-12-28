@@ -2,61 +2,8 @@ const { agentSetupPrompt } = require('./agentSetup.cjs');
 'use strict';
 
 const byId = id => document.getElementById(id);
-const demo = [
-    { path: 'app/checkout.py', language: 'Python', imports: ['app/orders.py', 'app/pricing.py', 'app/inventory.py', 'app/validation.py'],
-        symbols: [{ name: 'checkout', start: 7 }, { name: 'preview', start: 16 }],
-        code: `from .orders import Order
-from .pricing import total_for
-from .inventory import reserve
-from .validation import validate
-
-
-def checkout(cart):
-    '''Create an order from a cart.'''
-    validate(cart)
-    total = total_for(cart.items)
-    for item in cart.items:
-        reserve(item)
-    return Order(cart.customer_id, total)
-
-
-def preview(cart):
-    validate(cart)
-    return total_for(cart.items)
-` },
-    { path: 'app/inventory.py', language: 'Python', imports: [], symbols: [{ name: 'reserve', start: 1 }],
-        code: 'def reserve(item):\n    item.stock -= item.quantity\n' },
-    { path: 'app/validation.py', language: 'Python', imports: [], symbols: [{ name: 'validate', start: 1 }],
-        code: 'def validate(cart):\n    if not cart.items:\n        raise ValueError("Empty cart")\n' },
-    { path: 'app/api.py', language: 'Python', imports: ['app/checkout.py'], symbols: [{ name: 'quote', start: 4 }],
-        code: 'from .checkout import preview\n\n\ndef quote(cart):\n    return preview(cart)\n' },
-    { path: 'jobs/process.py', language: 'Python', imports: ['app/checkout.py'], symbols: [{ name: 'process', start: 4 }],
-        code: 'from app.checkout import checkout\n\n\ndef process(carts):\n    return [checkout(cart) for cart in carts]\n' },
-    { path: 'app/orders.py', language: 'Python', imports: [], symbols: [{ name: 'Order', start: 5 }],
-        code: 'from dataclasses import dataclass\n\n\n@dataclass\nclass Order:\n    customer_id: str\n    total: int\n' },
-    { path: 'app/pricing.py', language: 'Python', imports: [], symbols: [{ name: 'total_for', start: 1 }],
-        code: 'def total_for(items):\n    return sum(item.price * item.quantity for item in items)\n' },
-    { path: 'app/routes.py', language: 'Python', imports: ['app/checkout.py'], symbols: [{ name: 'submit_order', start: 4 }],
-        code: 'from .checkout import checkout\n\n\ndef submit_order(cart):\n    return checkout(cart)\n' },
-    { path: 'tests/test_checkout.py', language: 'Python', imports: ['app/checkout.py'], symbols: [{ name: 'test_checkout', start: 4 }],
-        code: 'from app.checkout import checkout\n\n\ndef test_checkout(example_cart):\n    assert checkout(example_cart).total == 1200\n' },
-    { path: 'worker/main.go', language: 'Go', imports: ['worker/queue/queue.go'], symbols: [{ name: 'main', start: 5 }],
-        code: 'package main\n\nimport "example.com/worker/queue"\n\nfunc main() { queue.Start() }\n' },
-    { path: 'worker/queue/queue.go', language: 'Go', imports: [], symbols: [{ name: 'Start', start: 3 }],
-        code: 'package queue\n\nfunc Start() {}\n' },
-    { path: 'client/OrderClient.java', language: 'Java', imports: ['client/Order.java'], symbols: [{ name: 'OrderClient', start: 5 }],
-        code: 'package example.client;\n\nimport example.client.Order;\n\npublic class OrderClient {\n    public Order getOrder() { return new Order(1200); }\n}\n' },
-    { path: 'client/Order.java', language: 'Java', imports: [], symbols: [{ name: 'Order', start: 3 }],
-        code: 'package example.client;\n\npublic record Order(int total) {}\n' },
-    { path: 'README.md', language: 'Markdown', imports: [], symbols: [{ name: 'Checkout example', start: 1 }],
-        code: '# Checkout example\n\nThe checkout service prices shopping carts. The worker and client show other languages in this repository.\n' }
-];
-
-const sampleFiles = new Map(demo.map(file => [file.path, file]));
-const summarize = file => ({ path: file.path, language: file.language, symbols: file.symbols.length });
 const basename = file => file.split('/').at(-1);
 const directoryOf = file => file.substring(0, file.lastIndexOf('/'));
-const pathOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 let project;
 let selected;
 const openFiles = new Map();
@@ -129,40 +76,6 @@ async function load(active, resource, query) {
     }
 }
 
-function demoMap(query, language, location = '') {
-    const term = query.toLowerCase();
-    const prefix = term || !location ? '' : `${location}/`;
-    const filtered = demo.filter(file => file.path.startsWith(prefix) && (!language || file.language === language) &&
-        (file.path.toLowerCase().includes(term) || file.symbols.some(symbol => symbol.name.toLowerCase().includes(term))));
-    const counts = {};
-    for (const file of demo) { counts[file.language] = (counts[file.language] ?? 0) + 1; }
-    const map = { total: demo.length, edges: demo.reduce((count, file) => count + file.imports.length, 0), counts, matches: filtered.length,
-        entry: filtered[0]?.path };
-    if (term) { return { ...map, files: filtered.map(summarize) }; }
-    const children = new Map();
-    const leaves = [];
-    for (const file of filtered) {
-        const separator = file.path.indexOf('/', prefix.length);
-        if (separator === -1) { leaves.push(summarize(file)); }
-        else {
-            const child = file.path.slice(0, separator);
-            children.set(child, (children.get(child) ?? 0) + 1);
-        }
-    }
-    return { ...map, files: leaves.sort((a, b) => pathOrder.compare(a.path, b.path)),
-        directories: [...children].sort(([a], [b]) => pathOrder.compare(a, b)).map(([path, count]) => ({ path, count })) };
-}
-
-function demoFile(file, line) {
-    const chosen = sampleFiles.get(file);
-    const incoming = demo.filter(other => other.imports.includes(file)).map(summarize);
-    const outgoing = chosen.imports.map(target => summarize(sampleFiles.get(target)));
-    const lines = chosen.code.trimEnd().split('\n');
-    return { file: summarize(chosen), declarations: chosen.symbols, incoming, outgoing, lines: lines.length, start: line, end: lines.length,
-        counts: { incoming: incoming.length, outgoing: outgoing.length },
-        source: lines.slice(line - 1).map((text, i) => `${i + line}: ${text}`).join('\n') };
-}
-
 function fileButton(file, className, action, showLocation = true) {
     const button = create('button', className);
     button.type = 'button';
@@ -186,10 +99,11 @@ async function loadBranch(path, append = false) {
     if (previous?.pending) { return previous.pending; }
     if (append && previous?.next === undefined) { return; }
     const active = project;
+    if (!active) { return; }
     const language = byId('language').value;
     const pending = (async () => {
         try {
-            const map = await (active ? load(active, 'map', { folder: path, language, offset: append ? previous.next : 0 }) : demoMap('', language, path));
+            const map = await load(active, 'map', { folder: path, language, offset: append ? previous.next : 0 });
             const merge = append && map.revision === previous.revision;
             cache.set(path, { ...map, files: merge ? [...previous.files, ...map.files] : map.files,
                 directories: merge ? [...previous.directories, ...map.directories] : map.directories });
@@ -365,6 +279,7 @@ function updateMap(map, append) {
 }
 
 async function refreshList({ append = false, resetFolders = false } = {}) {
+    if (!project) { return; }
     const request = ++mapRequest;
     const query = byId('filter').value.trim();
     const language = byId('language').value;
@@ -377,7 +292,7 @@ async function refreshList({ append = false, resetFolders = false } = {}) {
     if (!append) { byId('file-message').textContent = 'Loading files…'; }
     try {
         const filters = query ? { q: query, language, offset } : { folder: '', language, offset };
-        const map = project ? await load(project, 'map', filters) : demoMap(query, language);
+        const map = await load(project, 'map', filters);
         if (request !== mapRequest) { return; }
         if (append && map.revision !== currentMap.revision) { return refreshList({ resetFolders: true }); }
         const focusMore = visiblePaths && [more, document.body].includes(document.activeElement);
@@ -565,7 +480,7 @@ function renderView(view, position) {
         else { row.removeAttribute('aria-current'); }
     }
     byId('file-location').disabled = false;
-    byId('trace-imports').disabled = !project && typeof CodeMapImportPath === 'undefined';
+    byId('trace-imports').disabled = false;
     byId('center').replaceChildren(fileButton(view.file, 'graph-node', () => {
         setExpanded(false);
         setPane('inspector');
@@ -616,6 +531,7 @@ function dismissTrace() {
 }
 
 async function selectTraceTarget(file) {
+    if (!project) { return; }
     if (!traceFrom) {
         if (graphType !== 'dependencies' && graphType !== 'network') { showGraph('dependencies'); }
         return choose(file);
@@ -634,12 +550,7 @@ async function selectTraceTarget(file) {
     const status = byId('trace-status');
     status.textContent = `Tracing imports from ${basename(from)} to ${basename(file)}…`;
     try {
-        let result;
-        if (project) { result = await load(project, 'trace', { from, to: file }); }
-        else {
-            const chain = CodeMapImportPath.findImportPath(path => sampleFiles.get(path)?.imports ?? [], from, file);
-            result = { steps: chain?.map(path => ({ path })), maxHops: CodeMapImportPath.maxImportHops };
-        }
+        const result = await load(project, 'trace', { from, to: file });
         if (request !== traceRequest) { return; }
         if (!result.steps) {
             status.textContent = `No import path from ${basename(from)} to ${basename(file)} within ${result.maxHops} steps.`;
@@ -661,6 +572,7 @@ async function selectTraceTarget(file) {
 }
 
 async function choose(file, line, remember = true, symbol, paging) {
+    if (!project) { return false; }
     const source = byId('source');
     if (selected && openFiles.has(selected)) {
         openFiles.set(selected, { ...openFiles.get(selected), start: currentView.start, top: source.scrollTop, left: source.scrollLeft });
@@ -676,7 +588,7 @@ async function choose(file, line, remember = true, symbol, paging) {
     byId('source-auth').hidden = true;
     byId('source-retry').onclick = () => void choose(file, line, remember, symbol, paging);
     try {
-        const view = project ? await load(project, 'file', { path: file, line }) : demoFile(file, line);
+        const view = await load(project, 'file', { path: file, line });
         if (request !== fileRequest) { return false; }
         if (remember && selected && selected !== file) { history.push(selected); }
         activeSymbol = ['TypeScript', 'JavaScript'].includes(view.file.language) &&
@@ -752,9 +664,9 @@ byId('agent-access').onclick = () => document.querySelector('#sidebar [data-page
 function showProject(active, map, preferred) {
     handoff.close();
     toggleInspector(true);
-    byId('repo-title').textContent = active?.name ?? active?.id ?? 'checkout-service';
+    byId('repo-title').textContent = active.name ?? active.id;
     byId('switch-project').title = byId('repo-title').textContent + ' · Open repository dashboard';
-    byId('repo-mode').textContent = !active ? 'Sample project' : active.github ? 'GitHub' : 'Workspace';
+    byId('repo-mode').textContent = active.github ? 'GitHub' : 'Workspace';
     byId('stale-index').hidden = true;
     network.reset();
     setExpanded(false);
@@ -763,7 +675,7 @@ function showProject(active, map, preferred) {
     recentFiles.clear();
     project = active;
     showWorkbench();
-    if (active?.github) { rememberWorkspace(active.id); }
+    if (active.github) { rememberWorkspace(active.id); }
     history = [];
     openFiles.clear();
     dismissTrace();
@@ -773,20 +685,15 @@ function showProject(active, map, preferred) {
     branches = new Map();
     mapRequest++;
     clearTimeout(filterTimeout);
-    byId('project-name').textContent = project?.name ?? project?.id ?? 'Sample project';
+    byId('project-name').textContent = active.name ?? active.id;
     byId('project-name').title = byId('project-name').textContent;
     byId('mobile-title').textContent = byId('project-name').textContent;
-    byId('refresh').hidden = !project;
-    byId('agents').hidden = !project || !!project.github;
     byId('filter').value = '';
     syncSearchControl();
     byId('language').value = '';
     byId('file-scroll').scrollTop = 0;
     byId('more').disabled = false;
     byId('diagram-description').textContent = map.entry ? 'Select a file to follow its imports.' : 'This workspace has no indexed files.';
-    if (!active && map.entry) {
-        for (const path of ['app', 'tests']) { expandedFolders.add(path); }
-    }
     updateMap(map, false);
     inspect(byId('code-tab'));
     showGraph(byId('default-graph').value);
@@ -903,6 +810,7 @@ function showHome() {
     byId('workspace').hidden = true;
     byId('workspace-name').hidden = true;
     closePage();
+    byId('agent-access').hidden = true;
     byId('agents').hidden = true;
 }
 
@@ -910,7 +818,27 @@ function showWorkbench() {
     byId('web-home').hidden = true;
     byId('workspace').hidden = false;
     byId('workspace-name').hidden = false;
+    byId('refresh').hidden = false;
+    byId('agent-access').hidden = false;
+    byId('agents').hidden = project.github === true;
     closePage();
+}
+
+function closeProject() {
+    project = undefined;
+    currentMap = undefined;
+    mapRequest++;
+    clearTimeout(filterTimeout);
+    branches = new Map();
+    recentFiles.clear();
+    history = [];
+    openFiles.clear();
+    network.reset();
+    views.reset();
+    dismissTrace();
+    clearSelection();
+    renderTabs();
+    showHome();
 }
 
 function recordRoute(page, replace = false) {
@@ -920,7 +848,6 @@ function recordRoute(page, replace = false) {
     else {
         if (project?.github) { query.set('repo', project.id); }
         else if (project) { query.set('workspace', project.id); }
-        else { query.set('view', 'sample'); }
         if (graphType) { query.set('graph', graphType); }
         if (selected) { query.set('file', selected); }
         if (matchMedia('(max-width: 1080px)').matches) { query.set('panel', byId('workspace').dataset.pane || 'diagram'); }
@@ -940,7 +867,7 @@ async function restoreRoute() {
     fileRequest++;
     mapRequest++;
     dismissTrace();
-    if (view === 'dashboard' || (!view && !repo && !manual && githubLogin)) {
+    if (view === 'dashboard' || (!workspaceIdPattern.test(repo ?? '') && !manual)) {
         showHome();
         if (githubLogin) { void refreshDashboard(); }
     } else if (repo && workspaceIdPattern.test(repo)) {
@@ -958,8 +885,6 @@ async function restoreRoute() {
         byId('workspace-id').value = manual;
         byId('home-status').textContent = 'Reconnect this workspace to resume. Credentials are never saved in the URL.';
         return;
-    } else if (!manual && (project || byId('workspace').hidden)) {
-        showProject(undefined, demoMap('', ''));
     }
     if (generation !== navigation) { return; }
     closePage();
@@ -1001,7 +926,6 @@ function updateHome(session) {
     byId('home-sign-in').hidden = !!session.login;
     byId('home-repositories').hidden = !session.login;
     byId('home-resume').hidden = !lastWorkspace();
-    byId('previews').hidden = !!session.login;
     byId('eyebrow').textContent = session.login ? '@' + session.login : 'Personal workspace';
     byId('home-intro').textContent = session.login ? 'Manage your repositories, indexes, and agent access.' : welcomeIntro;
 }
@@ -1138,7 +1062,6 @@ async function loadGitHub(message = '', initialize = false) {
             byId('home-repositories').textContent = 'Connect workspace';
             byId('home-intro').textContent = 'Connect a workspace to explore dependencies, trace imports, and inspect source code.';
             githubEnabled = false;
-            if (initialize && appSession.enabled && !locationUrl.searchParams.has('workspace') && locationUrl.searchParams.get('view') !== 'sample') { showHome(); }
             profile();
             applyAccountSession();
             return;
@@ -1157,7 +1080,6 @@ async function loadGitHub(message = '', initialize = false) {
         byId('repo-dashboard').hidden = !session.login;
         if (initialize && !locationUrl.searchParams.has('workspace')) {
             const id = locationUrl.searchParams.get('repo');
-            if ((session.login || id || githubResult) && locationUrl.searchParams.get('view') !== 'sample') { showHome(); }
             if (githubResult && session.login && id && workspaceIdPattern.test(id)) { await reopenWorkspace(id, true); }
             else if (!session.login && id && workspaceIdPattern.test(id)) { byId('home-status').textContent = appSession.enabled && !appSession.user ? 'Sign in to CodeMap to open this repository.' : 'Connect GitHub to open this repository.'; }
         }
@@ -1169,7 +1091,7 @@ async function loadGitHub(message = '', initialize = false) {
         githubEnabled = true;
         profile();
         applyAccountSession();
-        if (!session.login && project?.github) { showProject(undefined, demoMap('', '')); }
+        if (!session.login && project?.github) { closeProject(); recordRoute(undefined, true); }
         if (!connection.open) { return; }
         byId('github-welcome').hidden = !!session.login;
         byId('github-picker').hidden = !session.login;
@@ -1201,8 +1123,8 @@ async function disconnectGitHub(event) {
     connectAttempt++;
     try {
         await github('sign-out', {}, { method: 'POST' });
-        showProject(undefined, demoMap('', ''));
-            showHome();
+        if (project?.github) { closeProject(); }
+        else { showHome(); }
         byId('home-status').textContent = '';
         byId('github-picker').hidden = true;
         recordRoute(undefined, true);
@@ -1296,7 +1218,7 @@ async function fetchDashboard() {
                     remove.disabled = true;
                     try {
                         await github('disconnect', { workspace: repo.id }, { method: 'POST' });
-                        if (project?.id === repo.id) { showProject(undefined, demoMap('', '')); showHome(); }
+                        if (project?.id === repo.id) { closeProject(); recordRoute(undefined, true); }
                         if (lastWorkspace() === repo.id) {
                             try { localStorage.removeItem('codemap.last-workspace.' + githubLogin); } catch {}
                             byId('home-resume').hidden = true;
@@ -1427,13 +1349,6 @@ byId('dashboard').addEventListener('click', () => {
 });
 scheduleDashboard();
 
-byId('home-sample').addEventListener('click', () => { connectAttempt++; showProject(undefined, demoMap('', '')); recordRoute(); });
-for (const button of document.querySelectorAll('[data-preview]')) {
-    button.addEventListener('click', () => {
-        byId('home-sample').click();
-        showGraph(button.dataset.preview); recordRoute(undefined, true);
-    });
-}
 byId('home-repositories').addEventListener('click', () => { connectAttempt++; byId('connect').click(); });
 byId('home-resume').addEventListener('click', () => { const id = lastWorkspace(); if (id) { void reopenWorkspace(id); } });
 byId('connect').addEventListener('click', () => {
@@ -1458,7 +1373,6 @@ byId('selection-trace').addEventListener('click', () => {
     byId('trace-status').focus();
 });
 byId('close-connect').addEventListener('click', () => connection.close());
-byId('use-demo').addEventListener('click', () => { connection.close(); showProject(undefined, demoMap('', '')); recordRoute(); });
 connection.addEventListener('close', () => { connectAttempt++; githubView++; byId('workspace-token').value = ''; });
 const hint = locationUrl.searchParams.get('workspace');
 if (hint && /^[a-z0-9][a-z0-9-]{0,62}$/.test(hint)) { byId('workspace-id').value = hint; }
@@ -1499,7 +1413,7 @@ byId('handoff-open').onclick = () => {
     const view = currentView;
     if (!view) { return; }
     const lines = [
-        project ? 'Repository: ' + (project.name || project.id) : 'Sample project: checkout-service',
+        'Repository: ' + (project.name || project.id),
         'Source: ' + view.file.path + ':' + view.start + '–' + view.end
     ];
     if (view.revision) { lines.push('Index: ' + view.revision); }
@@ -1673,6 +1587,7 @@ function setPane(name) {
 }
 for (const button of panes) {
     button.addEventListener('click', () => {
+        if (!project) { return; }
         const returning = byId('workspace').hidden;
         showWorkbench();
         if (returning) { showGraph(graphType || 'network'); }
@@ -1769,7 +1684,7 @@ function fileInfo(view) {
 const graphButtons = [...document.querySelectorAll('[data-graph]')];
 const views = require('../repositoryViews.cjs').repositoryViews({
     create, host: byId('repository-graph'),
-    fetchFolder: (folder, offset) => project ? load(project, 'map', { folder, offset }) : demoMap('', '', folder),
+    fetchFolder: (folder, offset) => load(project, 'map', { folder, offset }),
     openFile(path) {
         showGraph('dependencies');
         void choose(path);
@@ -1802,11 +1717,7 @@ const network = require('../network.cjs').network({
         byId('zoom-in').disabled = max;
     }
 });
-function fetchNetwork() {
-    if (project) { return load(project, 'network', {}); }
-    const paths = demo.map(file => file.path);
-    return { paths, languages: demo.map(file => file.language), imports: demo.map(file => file.imports.map(target => paths.indexOf(target))) };
-}
+function fetchNetwork() { return load(project, 'network', {}); }
 byId('graph-help').querySelector('summary').addEventListener('click', event => {
     event.preventDefault();
     byId('graph-help').open = !byId('graph-help').open;
@@ -1895,6 +1806,8 @@ const sidebar = byId('sidebar');
 const mobile = matchMedia('(max-width: 730px)');
 function syncMobileNavigation() {
     const inWorkspace = !byId('workspace').hidden && byId('account').hidden;
+    byId('project-nav').hidden = !project;
+    document.querySelector('.panes').hidden = !project;
     for (const button of panes) { button.setAttribute('aria-pressed', String(inWorkspace && button.dataset.pane === byId('workspace').dataset.pane)); }
     byId('mobile-projects').setAttribute('aria-pressed', String(!inWorkspace));
 }
@@ -2067,6 +1980,7 @@ function closePage() {
     if (!dashboard) { requestAnimationFrame(drawEdges); }
 }
 byId('project-nav').addEventListener('click', () => {
+    if (!project) { return; }
     const returning = workspace.hidden;
     showWorkbench();
     if (returning) { showGraph(graphType || 'network'); }
@@ -2110,7 +2024,7 @@ async function connectionsPage() {
         } catch (error) { if (request === connectionPageRequest) { message.textContent = error.message; } }
         return;
     }
-    message.textContent = githubLogin ? 'Loading repositories…' : 'The sample project has no MCP endpoint. Connect a repository to configure an agent.';
+    message.textContent = githubLogin ? 'Loading repositories…' : 'Connect a repository to configure an agent.';
     if (!githubLogin) { return; }
     try {
         const { repositories } = await github('dashboard');
@@ -2210,11 +2124,10 @@ const pilotUI = require('./pilot-ui.cjs')({ byId, create, getProject: () => proj
         await choose(target); setPane('inspector'); byId('details-tab').click(); byId('impact').click(); recordRoute();
     } });
 new ResizeObserver(drawEdges).observe(byId('graph-inner'));
-showProject(undefined, demoMap('', ''));
+showHome();
 if (['signed-in', 'signin-error', 'installed'].includes(githubResult)) {
     locationUrl.searchParams.delete('github');
     window.history.replaceState(null, '', locationUrl);
     if (!workspaceIdPattern.test(locationUrl.searchParams.get('repo') ?? '')) { connection.showModal(); }
 }
-if (!hint && locationUrl.searchParams.has('repo')) { showHome(); }
 void loadGitHub(githubResult === 'signin-error' ? 'GitHub sign-in did not finish. Try again.' : '', true).then(() => { if (!githubResult) { void restoreRoute(); } });

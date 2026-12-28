@@ -253,7 +253,7 @@ module.exports = function pilotUI({ byId, create: el, getProject, requestJson, c
             const node = button(name, () => switchTab(name)); node.setAttribute('aria-pressed', String(tab === name)); return node;
         }));
         if (!getProject()) {
-            empty('Connect your repository', 'The sample graph is a preview. Connect a workspace to save ownership, use templates and plan work.').append(button('Connect repository', connect, true)); return;
+            empty('Connect your repository', 'Connect a workspace to save ownership, use templates and plan work.').append(button('Connect repository', connect, true)); return;
         }
         if (!data) { return; }
         byId('pilot-subtitle').textContent = (getProject().name || getProject().id) + ' · ' + (data.canManage ? 'Administrator' : 'Read only');

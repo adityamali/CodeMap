@@ -6,7 +6,7 @@ CodeMap is a web app, VS Code extension, and MCP server with local and self-host
 
 Run CodeMap on a server to explore dependency graphs and share context with coding agents over HTTPS. Users can sign in with GitHub and pick a repository from the CodeMap UI. The GitHub App keeps its default branch synced. Operators can also map a mounted checkout. See the [cloud deployment guide](docs/cloud.md) for GitHub App setup, Docker, and agent connections.
 
-Open the server's root URL to explore the graph workspace. The sample project lets you try it immediately. Connect your workspace to follow real imports, inspect declarations and source, check change impact, and copy the agent connection URL.
+Open the server's root URL to reach the dashboard. Connect your workspace to follow real imports, inspect declarations and source, check change impact, and copy the agent connection URL.
 
 ## Features
 

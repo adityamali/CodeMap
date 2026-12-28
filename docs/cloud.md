@@ -12,7 +12,7 @@ CodeMap builds a shared graph for people and coding agents from GitHub repositor
 2. If the repository is missing, choose **Manage repositories on GitHub** and give the CodeMap GitHub App access to it. Some organizations require an administrator to approve the installation.
 3. Choose your GitHub account or organization and select the repository. CodeMap opens its dependency graph after the first index and keeps it synced with the default branch.
 
-Use the file tree, syntax-highlighted source tabs, and change-impact reports to explore the graph. Use **Trace imports** to find the shortest import path from the selected file to another indexed file. You can bookmark the workspace address or use **Reopen last workspace** on the same browser. Opening a workspace link requires GitHub read access to that repository. The sample project is available before sign-in. Deployments with operator-provisioned workspaces also offer **Use workspace credentials**.
+Use the file tree, syntax-highlighted source tabs, and change-impact reports to explore the graph. Use **Trace imports** to find the shortest import path from the selected file to another indexed file. You can bookmark the workspace address or use **Reopen last workspace** on the same browser. Opening a workspace link requires GitHub read access to that repository. Deployments with operator-provisioned workspaces also offer **Use workspace credentials**.
 
 Use **Index coverage** in Files to review unsupported source filenames, oversized files and unresolved imports. The unsupported count includes non-source formats. Ignored files and symlinks are excluded. A workspace keeps one index revision across views. When the index changes, reload from the banner to replace the graph, tabs and filters together.
 
@@ -33,7 +33,7 @@ On desktop, drag either divider to resize the file explorer or inspector. The br
 - **Folder map** sizes each tile by indexed file count. Choose a folder to drill down, a breadcrumb to go back, or a file to open its dependencies. Large directories show up to 100 entries per page with relative areas within the page.
 - **Languages** groups indexed files by language. Select a language in the list to filter the file explorer.
 - **Dashboard** lists connected repositories with name and sync filters, reindexing, and agent access controls.
-- **Settings** saves the default graph, editor font size, line numbers, and graph grid in browser storage. **Profile** saves a display name locally and links to account access. **Usage** shows current-tab activity, including sample activity, and the open project's index counts. Reloading resets activity.
+- **Settings** saves the default graph, editor font size, line numbers, and graph grid in browser storage. **Profile** saves a display name locally and links to account access. **Usage** shows current-tab activity and the open project's index counts. Reloading resets activity.
 
 ## Enable GitHub sign-in
 

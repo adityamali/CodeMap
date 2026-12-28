@@ -31,7 +31,6 @@
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z"/></symbol>
     <symbol id="i-path" viewBox="0 0 24 24"><path d="M6 3a3 3 0 1 0 .01 0M18 15a3 3 0 1 0 .01 0M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/></symbol>
     <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.26 3.39.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.82 0c2.22-1.5 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.08.75.81 1.2 1.85 1.2 3.12 0 4.46-2.72 5.45-5.31 5.74.42.36.79 1.07.79 2.16v3.17c0 .31.2.66.8.55A11.6 11.6 0 0 0 12 .7"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20v-6M10 20V5M16 20V9M22 20V2"/></symbol>
@@ -62,7 +61,7 @@
     </div>
     <div class="side-group">
       <button id="dashboard" title="Dashboard" aria-label="Dashboard"><svg aria-hidden="true" class="icon"><use href="#i-grid"/></svg><span>Dashboard</span></button>
-      <button id="project-nav" title="Workspace" aria-label="Workspace"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg><span>Workspace</span></button>
+      <button id="project-nav" hidden title="Workspace" aria-label="Workspace"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg><span>Workspace</span></button>
       <button data-page="pilot" title="Service catalog" aria-label="Service catalog"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Service catalog</span></button>
       <button data-page="recent" title="Recent files" aria-label="Recent files"><svg aria-hidden="true" class="icon"><use href="#i-recent"/></svg><span>Recent files</span></button>
       <button data-page="connections" title="Agent connections" aria-label="Agent connections"><svg aria-hidden="true" class="icon"><use href="#i-agent"/></svg><span>Agent connections</span></button>
@@ -103,7 +102,7 @@
           </div>
         </div>
         <div id="usage-page" hidden>
-          <p>Activity in this tab since reload, including the sample. File opens exclude automatic selections, paging and refreshes.</p><div id="metrics"></div>
+          <p>Activity in this tab since reload. File opens exclude automatic selections, paging and refreshes.</p><div id="metrics"></div>
           <h2>Open repository</h2>
           <div id="usage-project"></div>
           <button class="quiet" id="reset-usage">Reset activity</button>
@@ -165,23 +164,22 @@
     </div>
   </main>
 
-  <main class="web-home" id="web-home" hidden>
+  <main class="web-home" id="web-home">
     <div class="home-panel">
       <section class="overview">
         <p id="eyebrow">Personal workspace</p>
         <h1 id="home-title" tabindex="-1">Dashboard</h1>
-        <p id="home-intro">Connect a GitHub repository or explore the sample project.</p>
+        <p id="home-intro">Connect a GitHub repository to explore its files and dependencies.</p>
         <ol id="signin-steps" class="signin-steps" aria-label="Getting started" hidden>
           <li><span class="step-marker" aria-hidden="true">1</span><span>Sign in</span></li>
           <li><span class="step-marker" aria-hidden="true">2</span><span>Connect GitHub</span></li>
           <li><span class="step-marker" aria-hidden="true">3</span><span>Open a repository</span></li>
         </ol>
         <div class="home-actions">
-          <a class="primary" id="home-sign-in" href="/auth/sign-in">Sign in</a>
+          <a class="primary" id="home-sign-in" hidden href="/auth/sign-in">Sign in</a>
           <button class="primary" id="home-repositories" type="button" hidden><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Add repository</button>
           <button class="quiet" id="home-resume" type="button" hidden>Reopen last workspace</button>
           <a class="quiet" id="home-create-organization" hidden>Create organization</a>
-          <button class="quiet" id="home-sample" type="button"><svg aria-hidden="true" class="icon"><use href="#i-play"/></svg>Explore sample project</button>
         </div>
         <p class="home-status" id="home-status" role="status"></p>
       </section>
@@ -200,46 +198,6 @@
         <p id="dashboard-message" role="status"></p>
         <ul id="dashboard-repos"></ul>
       </section>
-      <section id="previews" aria-label="Sample project views">
-        <h2>Explore the sample project</h2>
-        <div class="preview-grid">
-          <button data-preview="network">
-            <svg aria-hidden="true" viewBox="0 0 220 88">
-              <path stroke="#8094b0" fill="none" d="M28 38 79 23 110 55 166 35 197 60M52 69 110 55 146 10 166 35M28 38 52 69 79 23"/>
-              <g fill="#2665d8"><circle cx="110" cy="55" r="9"/><circle cx="79" cy="23" r="7"/><circle cx="28" cy="38" r="4"/><circle cx="52" cy="69" r="5"/></g>
-              <g fill="#208d80"><circle cx="146" cy="10" r="5"/><circle cx="166" cy="35" r="7"/><circle cx="197" cy="60" r="5"/></g>
-            </svg>
-            <strong>Network</strong><span>Explore all indexed files.</span>
-          </button>
-          <button data-preview="dependencies">
-            <svg aria-hidden="true" viewBox="0 0 220 88">
-              <path d="M49 22C70 22 70 44 90 44M49 66C70 66 70 44 90 44M130 44C150 44 150 22 171 22M130 44C150 44 150 66 171 66" stroke="#8b8b8b" fill="none"/>
-              <g fill="#e6eefb" stroke="#779bd4"><rect x="14" y="13" width="35" height="18" rx="3"/><rect x="14" y="57" width="35" height="18" rx="3"/><rect x="171" y="13" width="35" height="18" rx="3"/><rect x="171" y="57" width="35" height="18" rx="3"/></g>
-              <rect x="90" y="33" width="40" height="22" rx="3" fill="#2665d8" stroke="#2665d8"/>
-            </svg>
-            <strong>Dependencies</strong><span>Follow imports between files.</span>
-          </button>
-          <button data-preview="folders">
-            <svg aria-hidden="true" viewBox="0 0 220 88">
-              <rect x="29" y="10" width="79" height="68" rx="2" fill="#afcbfd"/>
-              <rect x="111" y="10" width="80" height="32" rx="2" fill="#8edace"/>
-              <rect x="111" y="45" width="38" height="33" rx="2" fill="#c2acf2"/>
-              <rect x="152" y="45" width="39" height="33" rx="2" fill="#4b4b4b"/>
-            </svg>
-            <strong>Folder map</strong><span>Compare folders by file count.</span>
-          </button>
-          <button data-preview="languages">
-            <svg aria-hidden="true" viewBox="0 0 220 88">
-              <g transform="rotate(-90 110 44)" fill="none" stroke-width="11">
-                <circle cx="110" cy="44" r="29" stroke="#c2acf2"/>
-                <circle cx="110" cy="44" r="29" stroke="#4786de" stroke-dasharray="145 190"/>
-                <circle cx="110" cy="44" r="29" stroke="#28a393" stroke-dasharray="110 190"/>
-              </g>
-            </svg>
-            <strong>Languages</strong><span>Filter the explorer by language.</span>
-          </button>
-        </div>
-      </section>
     </div>
   </main>
 
@@ -248,16 +206,16 @@
     <button id="switch-project" title="Repository dashboard"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span id="repo-title"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     <span id="repo-mode"></span>
     <button id="show-inspector" class="quiet" title="Show inspector" aria-label="Show inspector" hidden><svg class="icon" aria-hidden="true"><use href="#i-inspect"/></svg></button>
-    <button class="quiet" id="agent-access"><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>Connect agent</button>
+    <button class="quiet" id="agent-access" hidden><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>Connect agent</button>
     <div id="repo-access"></div>
   </header>
-  <main class="workspace" id="workspace">
+  <main class="workspace" id="workspace" hidden>
 
     <aside class="files" aria-label="Project files">
       <div class="files-header">
         <div class="files-title"><h1><svg aria-hidden="true" class="icon"><use href="#i-folder"/></svg>Explorer</h1><span class="count" id="file-count">0</span><button class="quiet" id="file-location" type="button" disabled title="Reveal file" aria-label="Reveal file"><svg aria-hidden="true" class="icon"><use href="#i-target"/></svg></button><button class="quiet" id="collapse-folders" type="button" aria-label="Collapse all folders" title="Collapse all folders" disabled><svg aria-hidden="true" class="icon"><use href="#i-collapse"/></svg></button></div>
         <label class="filter-label" for="filter">Filter files or symbols</label>
-        <div class="workspace-name" id="workspace-name"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span id="project-name">Sample project</span></div>
+        <div class="workspace-name" id="workspace-name"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span id="project-name"></span></div>
         <div class="filter-box"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="filter" autocomplete="off" maxlength="200" placeholder="Search files or symbols"><kbd id="filter-shortcut" aria-hidden="true">/</kbd><button type="button" id="clear-filter" aria-label="Clear file search" hidden>×</button></div>
         <label class="sr-only" for="language">Filter by language</label>
         <select id="language" title="Filter files by language"><option value="">All languages</option></select>
@@ -374,7 +332,7 @@
     </aside>
   </main>
 
-  <nav class="panes" aria-label="Workspace navigation">
+  <nav class="panes" hidden aria-label="Workspace navigation">
     <button data-pane="diagram" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg><span>Map</span></button>
     <button data-pane="files"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>Files</span></button>
     <button data-pane="inspector"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg><span>Code</span></button>
@@ -420,7 +378,6 @@
           <div class="dialog-actions"><button id="connect-submit" class="primary" type="submit">Connect workspace</button></div>
         </form>
       </details>
-      <div class="dialog-actions"><button class="quiet" id="use-demo" type="button">Use sample project</button></div>
     </div>
   </dialog>
 

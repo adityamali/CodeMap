@@ -179,7 +179,7 @@ test('public assets negotiate gzip and revalidate while private data stays uncac
     }, { assetsDir });
 });
 
-test('the graph workspace serves the sample UI and protects real maps and full source', async t => {
+test('the graph workspace serves the dashboard and protects real maps and full source', async t => {
     const { alpha, beta, env, cleanup } = await fixture();
     t.after(cleanup);
     await fs.writeFile(path.join(alpha.root, 'main.py'), 'def build_order():\n    return "alpha-only"\n');

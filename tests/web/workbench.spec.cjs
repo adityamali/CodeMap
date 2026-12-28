@@ -6,6 +6,7 @@ const os = require('node:os');
 const { randomBytes } = require('node:crypto');
 let server, base, dir, root;
 const token = randomBytes(32).toString('hex');
+const checkoutToken = randomBytes(32).toString('hex');
 test.beforeAll(async () => {
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-web-')));
     root = path.join(dir, 'repo');
@@ -13,7 +14,10 @@ test.beforeAll(async () => {
     await fs.mkdir(root);
     await fs.mkdir(state);
     await fs.writeFile(path.join(root, 'a.md'), 'abc');
-    server = await createCloudServer({ CODEMAP_WORKSPACES: JSON.stringify([{ id: 'local', root, token }]),
+    const checkout = path.join(__dirname, 'fixtures', 'checkout');
+    server = await createCloudServer({ CODEMAP_WORKSPACES: JSON.stringify([
+        { id: 'local', root, token }, { id: 'checkout', root: checkout, token: checkoutToken }
+    ]),
         CODEMAP_STATE_DIR: state }, { assetsDir: path.resolve('dist/cloud-web') });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     base = 'http://127.0.0.1:' + server.address().port;
@@ -25,11 +29,29 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page }) => {
     page.on('pageerror', error => { throw error; });
     await page.goto(base);
-    await expect(page.locator('#file-name')).toHaveText('checkout.py');
+    await expect(page.locator('#web-home')).toBeVisible();
+    await expect(page.locator('#workspace')).toBeHidden();
 });
+
+async function openCheckout(page) {
+    await page.locator('#home-repositories').click();
+    await page.locator('#workspace-id').fill('checkout');
+    await page.locator('#workspace-token').fill(checkoutToken);
+    await page.locator('#connect-submit').click();
+    await expect(page.locator('#file-name')).toHaveText('checkout.py');
+}
+
 for (const mobile of [false, true]) {
     test.describe(mobile ? 'Mobile pilot' : 'Desktop pilot', () => {
         test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
+        test('old sample links open the dashboard without a workspace', async ({ page }) => {
+            await page.goto(base + '/?view=sample&graph=dependencies&file=app%2Fcheckout.py');
+            await expect(page.locator('#web-home')).toBeVisible();
+            await expect(page.locator('#workspace')).toBeHidden();
+            await expect(page.locator('#project-nav')).toBeHidden();
+            await expect(page.getByRole('button', { name: 'Connect workspace' }).last()).toBeVisible();
+            await expect(page.getByText(/sample project/i)).toHaveCount(0);
+        });
         test('in-house account sign in, separate GitHub connection, profile and local sign out', async ({ page }) => {
             let user;
             let githubUser;
@@ -252,6 +274,7 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#selection-name')).toHaveText('a.md');
         });
         test('persistent search, accessible file browser and code preserve graph context', async ({ page }) => {
+            await openCheckout(page);
             if (mobile) { await page.locator('#mobile-map-options').click(); }
             await page.locator('#graph-help summary').click();
             await expect(page.locator('#graph-instructions')).toBeVisible();
@@ -288,6 +311,7 @@ for (const mobile of [false, true]) {
             await canvas.focus();
             await page.keyboard.press('ArrowRight');
             await expect(canvas).toHaveAttribute('aria-label', /Imports.*Imported by/);
+            await expect(page.locator('#selection-name')).not.toHaveText('app/orders.py');
             const file = await page.locator('#selection-name').innerText();
             await page.keyboard.press('+');
             await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
@@ -341,6 +365,7 @@ for (const mobile of [false, true]) {
         });
         if (mobile) {
             test('view-specific tools never operate on a hidden map and results can be dismissed', async ({ page }) => {
+                await openCheckout(page);
                 await page.locator('#mobile-map-search').tap();
                 await page.locator('#node-find').fill('orders');
                 await page.locator('#mobile-search-apply').tap();
@@ -359,6 +384,7 @@ for (const mobile of [false, true]) {
                 await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
             });
             test('bottom tabs retain the map and browser back restores the current screen', async ({ page }) => {
+                await openCheckout(page);
                 const tabs = page.locator('.panes');
                 const box = await tabs.boundingBox();
                 expect(box.y + box.height).toBeLessThanOrEqual(844);
@@ -371,6 +397,7 @@ for (const mobile of [false, true]) {
                 await page.locator('button[data-pane=diagram]').tap();
                 await expect(page.locator('#zoom-reset')).toHaveText('125%');
                 await page.locator('button[data-pane=files]').tap();
+                await page.locator('#file-list [data-folder="app"]').click();
                 await page.locator('#file-list [data-path="app/orders.py"]').tap();
                 await expect(page.locator('#source')).toBeVisible();
                 await expect(page.locator('button[data-pane=inspector]')).toHaveAttribute('aria-pressed','true');
@@ -382,6 +409,7 @@ for (const mobile of [false, true]) {
                 await expect(page.locator('#file-name')).toHaveText('orders.py');
             });
             test('search sheets fit a reduced viewport and return controls to desktop', async ({ page }) => {
+                await openCheckout(page);
                 await page.locator('#mobile-map-search').tap();
                 await expect(page.locator('#mobile-search-sheet')).toBeVisible();
                 await page.locator('#node-find').fill('orders.py');
@@ -404,6 +432,7 @@ for (const mobile of [false, true]) {
                 await expect(page.locator('.panes')).toBeHidden();
             });
             test('peripheral nodes remain tappable clear of help and zoom controls', async ({ page }) => {
+                await openCheckout(page);
                 for (const helpOpen of [false, true]) {
                     if (helpOpen) { await page.locator('#mobile-map-options').click(); await page.locator('#graph-help summary').click(); await page.locator('[data-close-sheet=mobile-map-sheet]').click(); }
                     for (const target of ['client/Order.java', 'README.md']) {
@@ -426,15 +455,18 @@ for (const mobile of [false, true]) {
                 }
             });
             test('opening a file from Files always shows Code after inspecting Details', async ({ page }) => {
+                await openCheckout(page);
                 await page.locator('#selection-source').click();
                 await page.locator('#details-tab').click();
                 await page.locator('button[data-pane=files]').click();
+                await page.locator('#file-list [data-folder="app"]').click();
                 await page.locator('#file-list [data-path="app/orders.py"]').click();
                 await expect(page.locator('#source')).toBeVisible();
                 await expect(page.locator('#code-tab')).toHaveAttribute('aria-selected','true');
                 await expect(page.locator('#file-name')).toHaveText('orders.py');
             });
             test('two finger pinch zooms and touch cancellation does not change selection', async ({ page, context }) => {
+                await openCheckout(page);
                 const client = await context.newCDPSession(page);
                 const box = await page.locator('#network-canvas').boundingBox();
                 const x = box.x+box.width/2, y = box.y+box.height*.55;
@@ -456,6 +488,7 @@ for (const mobile of [false, true]) {
             });
         }
         test('explore, trace, recover credentials, connect and inspect source', async ({ page }) => {
+            await openCheckout(page);
             const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
             if (mobile) { await press('#mobile-map-search'); }
             await page.locator('#node-language').selectOption('Go');
@@ -499,26 +532,30 @@ test('graph filters, find, usage and browser history', async ({ page }) => {
     await page.reload();
     await expect(page.locator('#usage-page')).toBeVisible();
     await page.goBack();
+    await openCheckout(page);
     await page.locator('#node-language').selectOption('Python');
     await page.locator('#node-folder').selectOption('app/');
     await page.locator('#node-find').fill('orders.py');
     await page.locator('#node-find').press('Enter');
     await expect(page.locator('#file-name')).toHaveText('orders.py');
     await page.locator('[data-graph=dependencies]').click();
-    await page.reload();
-    await expect(page.locator('#file-name')).toHaveText('orders.py');
     await expect(page.locator('#trace-imports')).toBeVisible();
     await page.locator('#dashboard').click();
-    await page.reload();
     await expect(page.locator('#web-home')).toBeVisible();
     await page.goBack();
     await expect(page.locator('#file-name')).toHaveText('orders.py');
+    await expect(page.locator('#trace-imports')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#web-home')).toBeVisible();
+    await expect(page.locator('#home-status')).toContainText('Reconnect this workspace');
 });
 test('trace from mobile file explorer returns to diagram', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await openCheckout(page);
     await page.locator('#mobile-graph-view').selectOption('dependencies');
     await page.locator('#trace-imports').click();
     await page.locator('button[data-pane=files]').click();
+    await page.locator('#file-list [data-folder="app"]').click();
     await page.locator('#file-list [data-path="app/orders.py"]').click();
     await expect(page.locator('#trace-status')).toBeVisible();
     await expect(page.locator('#trace-status')).toContainText('1 import');
@@ -635,10 +672,12 @@ test('per-tab previous page and coverage for mixed-language repositories', async
     }
 });
 
-test('project bar, map centering and agent scope follow the sample selection', async ({ page }) => {
+test('project bar, map centering and agent scope follow the workspace selection', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect(page.locator('#repo-mode')).toHaveText('Sample project');
+    await openCheckout(page);
+    await expect(page.locator('#repo-mode')).toHaveText('Workspace');
     const canvas = page.locator('#network-canvas');
+    await page.locator('#file-list [data-folder="app"]').click();
     await page.locator('#file-list [data-path="app/orders.py"]').click();
     await expect(page.locator('#file-name')).toHaveText('orders.py');
     await page.locator('#recenter').click();
@@ -649,7 +688,7 @@ test('project bar, map centering and agent scope follow the sample selection', a
     }).toBe('app/orders.py');
     await page.locator('#agent-access').click();
     await expect(page.locator('#connections-page')).toContainText('map filters do not restrict access');
-    await expect(page.locator('#connection-status')).toContainText('no MCP endpoint');
+    await expect(page.locator('#connection-status')).toContainText('Your workspace token grants full access');
     await page.locator('#account-close').click();
     await expect(page.locator('#selection-name')).toHaveText('app/orders.py');
     await page.locator('#repo-access').click();
@@ -657,9 +696,10 @@ test('project bar, map centering and agent scope follow the sample selection', a
 });
 
 test('handoff preview limits source to an explicit opt-in and resets on dismissal', async ({ page }) => {
+    await openCheckout(page);
     await page.locator('#handoff-open').click();
     const preview = page.locator('#handoff-content');
-    await expect(preview).toHaveValue(/app\/checkout.py:1–18/);
+    await expect(preview).toHaveValue(/app\/checkout.py:1–19/);
     await expect(preview).toHaveValue(/tests\/test_checkout.py/);
     await expect(preview).not.toHaveValue(/def checkout/);
     await page.locator('#handoff-source').check();
@@ -670,6 +710,7 @@ test('handoff preview limits source to an explicit opt-in and resets on dismissa
 });
 
 test('docked explorer and inspector preserve selection across resizing and focused views', async ({ page }) => {
+    await openCheckout(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     const map = page.locator('#network-canvas');
     const initial = await map.boundingBox();
