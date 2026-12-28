@@ -22,11 +22,11 @@ export class Enrollment {
         return result;
     }
 
-    private constructor(readonly app: GitHubApp, private readonly directory: string, private readonly snapshots?: RepositorySnapshots) {}
+    private constructor(readonly app: GitHubApp, private readonly directory: string, private readonly snapshots?: RepositorySnapshots, private readonly env?: NodeJS.ProcessEnv) {}
 
     static async open(app: GitHubApp, stateRoot: string, env?: NodeJS.ProcessEnv): Promise<Enrollment> {
         const directory = await storageDirectory(stateRoot, 'github-enrollment');
-        const store = new Enrollment(app, directory, env?.SUPABASE_URL ? new RepositorySnapshots(env) : undefined);
+        const store = new Enrollment(app, directory, env?.SUPABASE_URL ? new RepositorySnapshots(env) : undefined, env);
         if (env?.SUPABASE_URL) {
             store.remote = new Records<Repository>('repositories', env);
             await store.refresh(); return store;
@@ -89,6 +89,11 @@ export class Enrollment {
             } catch (error) { project.repository.restore(); throw error; }
             this.projects.delete(id);
             await project.repository.removeSnapshot();
+            if (this.remote) {
+                await new Records('workflows', this.env).delete(id);
+                await Promise.all(['memory', 'conversations', 'receipts'].map(scope =>
+                    new Records(scope + ':' + id, this.env).clearWorkspaceData()));
+            }
             for (const key of this.access.keys()) { if (key.startsWith(id + ':')) { this.access.delete(key); } }
             if (this.remote) { await fs.rm(path.join(this.directory, id), { recursive: true, force: true }); }
             else { await this.purge(id); }

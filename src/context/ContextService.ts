@@ -15,7 +15,7 @@ export class ContextService {
     readonly sessions: Sessions;
     readonly memory: Memory;
     constructor(readonly index: ContextIndex, policy?: ConstructorParameters<typeof Memory>[1]) {
-        this.sessions = new Sessions(index.stateRoot);
+        this.sessions = new Sessions(index.stateRoot, policy?.shared);
         this.memory = new Memory(index.stateRoot, policy);
     }
 
