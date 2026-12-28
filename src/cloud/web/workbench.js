@@ -843,6 +843,14 @@ function updateWelcome() {
 function applyAccountSession() {
     const user = appSession.user;
     byId('account-access').hidden = !appSession.enabled;
+    const hasNetGarageAccount = appSession.enabled && user?.issuer === 'https://auth.netgarage.in/api/oidc';
+    byId('settings-organizations').hidden = !hasNetGarageAccount;
+    byId('home-create-organization').hidden = !hasNetGarageAccount;
+    if (hasNetGarageAccount) {
+        const createOrganization = 'https://auth.netgarage.in/companies?from=codemap';
+        byId('home-create-organization').href = createOrganization;
+        byId('settings-create-organization').href = createOrganization;
+    }
     if (!appSession.enabled) { return; }
     const signIn = accountSignInPath();
     byId('account-user').hidden = !user;

@@ -122,6 +122,14 @@
           <p id="profile-message" role="status"></p>
         </div>
           </section>
+          <section class="settings-group" id="settings-organizations" aria-labelledby="settings-organizations-title" hidden>
+            <h2 id="settings-organizations-title">Organizations</h2>
+            <p>Your NetGarage organizations are shared across connected NetGarage apps.</p>
+            <div class="settings-actions">
+              <a class="primary" id="settings-create-organization">Create organization</a>
+              <a class="quiet" href="https://auth.netgarage.in/companies">Manage organizations</a>
+            </div>
+          </section>
           <section class="settings-group" aria-labelledby="settings-github-title">
             <h2 id="settings-github-title">GitHub connection</h2>
             <p id="settings-github-status">Connect GitHub to choose your repositories.</p>
@@ -172,6 +180,7 @@
           <a class="primary" id="home-sign-in" href="/auth/sign-in">Sign in</a>
           <button class="primary" id="home-repositories" type="button" hidden><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Add repository</button>
           <button class="quiet" id="home-resume" type="button" hidden>Reopen last workspace</button>
+          <a class="quiet" id="home-create-organization" hidden>Create organization</a>
           <button class="quiet" id="home-sample" type="button"><svg aria-hidden="true" class="icon"><use href="#i-play"/></svg>Explore sample project</button>
         </div>
         <p class="home-status" id="home-status" role="status"></p>

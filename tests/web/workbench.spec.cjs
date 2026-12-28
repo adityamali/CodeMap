@@ -46,6 +46,7 @@ for (const mobile of [false, true]) {
             await page.goto(base + '/?view=dashboard');
             await expect(page.locator('#home-sign-in')).toHaveText('Sign in');
             await expect(page.locator('#home-title')).toHaveText('Welcome to CodeMap');
+            await expect(page.locator('#home-create-organization')).toBeHidden();
             await expect(page.locator('#signin-steps li').nth(0)).toHaveAttribute('aria-current', 'step');
             await expect(page.locator('#connect-label')).toHaveText('Sign in');
             await expect(page.locator('#home-sign-in')).toHaveAttribute('href', /\/auth\/sign-in/);
@@ -53,6 +54,9 @@ for (const mobile of [false, true]) {
             await page.reload();
             await expect(page.locator('#home-sign-in')).toHaveText('Connect GitHub');
             await expect(page.locator('#home-title')).toHaveText('Connect your GitHub account');
+            const organizationUrl = 'https://auth.netgarage.in/companies?from=codemap';
+            await expect(page.locator('#home-create-organization')).toBeVisible();
+            await expect(page.locator('#home-create-organization')).toHaveAttribute('href', organizationUrl);
             await expect(page.locator('#signin-steps li').nth(1)).toHaveAttribute('aria-current', 'step');
             await expect(page.locator('#home-repositories')).toBeHidden();
             await expect(page.locator('#home-sign-in')).toHaveAttribute('href', '/github/ui/sign-in');
@@ -62,6 +66,9 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#profile-description')).toContainText('GitHub not connected');
             await expect(page.locator('#profile-provider')).toHaveText('Powered by NetGarage');
             await expect(page.locator('#settings-page #profile-signout')).toBeVisible();
+            await expect(page.locator('#settings-create-organization')).toBeVisible();
+            await expect(page.locator('#settings-create-organization')).toHaveAttribute('href', organizationUrl);
+            await expect(page.getByRole('link', { name: 'Manage organizations' })).toHaveAttribute('href', 'https://auth.netgarage.in/companies');
             await expect(page.locator('#sidebar').getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(1);
             await expect(page.locator('#settings-page #display-name')).toBeVisible();
@@ -77,6 +84,7 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#notice')).toContainText('Connection interrupted');
             await page.locator('#profile-signout').click();
             await expect(page.locator('#home-sign-in')).toHaveText('Sign in');
+            await expect(page.locator('#home-create-organization')).toBeHidden();
             user = { issuer: 'https://auth.netgarage.in/api/oidc', sub: 'staff-1', name: 'Pilot teammate', emailVerified: true };
             await page.reload();
             if (mobile) { await page.locator('#menu-open').click(); }
