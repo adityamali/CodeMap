@@ -1,4 +1,5 @@
 import { Organization } from './Organization';
+import { loginPage } from './Login';
 import { Records } from './Records';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { reply } from './http';
@@ -122,6 +123,10 @@ export class NetGarageAuth {
         if ((expected === 'POST' && request.headers.origin !== this.origin.origin) ||
             (expected === 'GET' && request.headers.origin !== undefined && request.headers.origin !== this.origin.origin)) {
             return reply(response, 403, { error: 'Start this action from CodeMap' });
+        }
+        if (pathname === '/auth/login') {
+            if (await this.binding(request)) { return this.redirect(response, this.returnPath(query.get('returnTo'))); }
+            return loginPage(response, query.get('returnTo'));
         }
         if (pathname === '/auth/session') { return reply(response, 200, { enabled: true, user: await this.user(request) }); }
         if (pathname === '/auth/sign-out') {

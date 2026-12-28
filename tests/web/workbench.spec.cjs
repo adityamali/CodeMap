@@ -685,3 +685,33 @@ test('docked explorer and inspector preserve selection across resizing and focus
     await expect(page.locator('#file-name')).toHaveText('pricing.py');
     await expect(page.locator('#network-canvas')).toBeVisible();
 });
+
+test('signed-out visitors see only the account entry page on desktop and phone', async ({ page }) => {
+    const { createServer } = require('node:http');
+    let app;
+    const gateway = createServer((request, response) => void app.handleRequest(request, response));
+    await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+    const origin = 'http://127.0.0.1:' + gateway.address().port;
+    try {
+        const state = path.join(dir, 'auth-state'); await fs.mkdir(state);
+        app = await createCloudServer({ CODEMAP_STATE_DIR: state,
+            CODEMAP_WORKSPACES: JSON.stringify([{ id: 'local', root, token }]), CODEMAP_REQUIRE_AUTH: '1',
+            CODEMAP_PUBLIC_ORIGIN: origin, NETGARAGE_AUTH_CLIENT_ID: 'test-client',
+            NETGARAGE_AUTH_CLIENT_SECRET: 'test-secret', CODEMAP_CONNECTIONS_KEY: 'a'.repeat(64) },
+            { assetsDir: path.resolve('dist/cloud-web') });
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            await page.goto(origin + '/?workspace=local');
+            await expect(page).toHaveURL(/\/auth\/login\?/);
+            await expect(page.getByRole('heading', { name: 'Your code, connected.' })).toBeVisible();
+            const signin = page.getByRole('link', { name: 'Sign in or create an account' });
+            await expect(signin).toHaveAttribute('href', /\/auth\/sign-in\?returnTo=/);
+            await expect(page.locator('#workspace')).toHaveCount(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            expect((await page.request.get(origin + '/workbench.js')).status()).toBe(401);
+        }
+    } finally {
+        gateway.closeAllConnections(); await new Promise(resolve => gateway.close(resolve));
+        app?.close();
+    }
+});

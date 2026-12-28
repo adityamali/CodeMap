@@ -43,6 +43,8 @@ With `.env.netgarage.local` configured and its tunnel still running, run `npm ru
 
 The tunnel binary is in the ignored `.codemap/tools` directory. A quick tunnel stops when its process exits and gets a new hostname when recreated. A new hostname requires updating both provider registrations and `CODEMAP_PUBLIC_ORIGIN` before authentication can work. Use the HTTPS URL for sign-in, including from a phone. Do not assume a saved localhost bookmark or a restarted quick tunnel has the registered origin.
 
+When account authentication is configured, the workspace HTML and JavaScript/CSS require a valid CodeMap session. Anonymous page requests go to /auth/login, which offers sign-in and account creation through NetGarage. Anonymous app asset requests return 401. Authorized assets use private, no-store caching. Vercel serves all routes through the API with an empty public directory, so static file hosting cannot bypass this check. Public health checks and authentication callbacks remain available. Explicit MCP/API credentials retain repository authorization.
+
 `CODEMAP_REQUIRE_AUTH=1` makes missing authentication configuration a startup error. Any partial NetGarage credential configuration also fails startup. With no NetGarage variables and no requirement flag, the existing operator-token and GitHub-only deployment behavior remains available for compatibility. Set the requirement flag on CodeMap's in-house production deployment.
 
 Endpoints
@@ -105,3 +107,7 @@ Live production acceptance passed in Safari at https://codemap.netgarage.in. The
 The existing GitHub App retains both development callback URLs and adds https://codemap.netgarage.in/github/ui/callback. Its installation setup URL now targets https://codemap.netgarage.in/github/ui/installed. Repository permissions were unchanged. A deployment-only bug found during acceptance was fixed by renaming Vercel rewrite parameters from path to route, preserving the source endpoint's path query parameter.
 
 Implementation follows the [NetGarage skill](/Users/adityamali/.agents/skills/netgarage-auth/SKILL.md) and the maintained client's [code-grant checks](https://github.com/panva/openid-client/blob/main/docs/interfaces/AuthorizationCodeGrantChecks.md) and [signature-validation configuration](https://github.com/panva/openid-client/blob/main/docs/functions/enableNonRepudiationChecks.md).
+
+### NetGarage consent
+
+The hosted consent screen belongs to the provider. “Unverified” is the client registration verification status. Identity scopes request an account identifier, profile and email. Provider operators manage verified application status. First-party classification may enable additional organization policy, so treat it as a separate provider configuration change.

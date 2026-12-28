@@ -10,6 +10,7 @@ import { snapshotFiles } from '../context/SnapshotFiles';
 import { findImportPath, maxImportHops } from '../context/ImportPath';
 
 const assets = new Map([
+    ['/index.html', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
     ['/', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
     ['/mobile.css', { file: 'mobile.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.css', { file: 'workbench.css', mime: 'text/css; charset=utf-8' }],
@@ -19,7 +20,7 @@ const assets = new Map([
 interface PublicAsset { stamp: string; contents: Buffer; compressed: Buffer; etag: string }
 const publicAssets = new Map<string, Promise<PublicAsset>>();
 
-export async function serveWorkbenchAsset(url: string, directory: string, response: ServerResponse, request?: IncomingMessage): Promise<boolean> {
+export async function serveWorkbenchAsset(url: string, directory: string, response: ServerResponse, request?: IncomingMessage, authenticated = false): Promise<boolean> {
     const asset = assets.get(url);
     if (!asset) { return false; }
     const file = path.join(directory, asset.file);
@@ -33,8 +34,8 @@ export async function serveWorkbenchAsset(url: string, directory: string, respon
         pending.catch(() => { if (publicAssets.get(file) === pending) { publicAssets.delete(file); } });
     }
     const value = await pending;
-    response.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
-    response.setHeader('Vary', 'Accept-Encoding');
+    response.setHeader('Cache-Control', authenticated ? 'private, no-store' : 'public, max-age=0, must-revalidate');
+    response.setHeader('Vary', authenticated ? 'Cookie, Accept-Encoding' : 'Accept-Encoding');
     response.setHeader('ETag', value.etag);
     response.setHeader('Content-Type', asset.mime);
     response.setHeader('X-Content-Type-Options', 'nosniff');
