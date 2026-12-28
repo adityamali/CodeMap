@@ -16,10 +16,17 @@ const memorySchema = memoryInputSchema.extend({ version: z.literal(1), id: z.str
 export type MemoryRecord = z.infer<typeof memorySchema>;
 
 export class Memory {
-    constructor(private root: string, private policy?: { principal?: string; canWrite: () => boolean }) {}
+    constructor(private root: string, private policy?: { shared?: import('./SharedState').SharedState; principal?: string; canWrite: () => boolean }) {}
 
     private async readRecord(id: string): Promise<MemoryRecord | undefined> {
         requireId(id);
+        if (this.policy?.shared) {
+            const data = await this.policy.shared.memory.get(id);
+            if (!data) { return; }
+            const record = memorySchema.parse(data);
+            if (record.id !== id) { throw new Error('Invalid memory identity'); }
+            return record;
+        }
         const directory = await existingStorageDirectory(this.root, 'memory', id).catch(error => {
             if (!isMissing(error)) { throw error; }
         });
@@ -58,6 +65,13 @@ export class Memory {
     }
 
     private async *records() {
+        if (this.policy?.shared) {
+            for (const [id, value] of await this.policy.shared.memory.entries()) {
+                const record = memorySchema.parse(value);
+                if (!record.deleted && record.id === id) { yield record; }
+            }
+            return;
+        }
         const directory = await storageDirectory(this.root, 'memory');
         for (const id of await fs.readdir(directory)) {
             if (!uuidPattern.test(id)) { continue; }
@@ -94,7 +108,7 @@ export class Memory {
 
     async put(input: z.infer<typeof memoryInputSchema>, sessionId: string, snapshot: ContextSnapshot, id?: string, expectedRevision?: number) {
         const valid = memoryInputSchema.parse(input);
-        const { agent } = await new Sessions(this.root).session(sessionId);
+        const { agent } = await new Sessions(this.root, this.policy?.shared).session(sessionId);
         const sources = valid.sources.map(source => {
             const file = snapshotFiles(snapshot).byPath.get(source.path);
             if (!file || source.end < source.start || source.end > file.lines) { throw new Error('Memory sources must reference valid ranges in currently indexed files'); }
@@ -107,18 +121,18 @@ export class Memory {
             revision = current.revision + 1;
         } else if (expectedRevision !== undefined) { throw new Error('expectedRevision requires a memory id'); }
         const memoryId = id ?? randomUUID();
-        const directory = await storageDirectory(this.root, 'memory', memoryId);
+        const directory = this.policy?.shared ? '' : await storageDirectory(this.root, 'memory', memoryId);
         const record: MemoryRecord = { ...valid, version: 1, id: memoryId, revision, author: agent, updated: Date.now(), deleted: false, sources };
         await this.commit(directory, record);
         return { id: memoryId, revision, author: agent };
     }
 
     async remove(id: string, expectedRevision: number, sessionId: string) {
-        const { agent } = await new Sessions(this.root).session(sessionId);
+        const { agent } = await new Sessions(this.root, this.policy?.shared).session(sessionId);
         const current = await this.record(id);
         if (current.deleted || current.revision !== expectedRevision) { throw new Error('Memory revision conflict; re-read before deleting'); }
         const record = { ...current, revision: current.revision + 1, deleted: true, author: agent, updated: Date.now() };
-        await this.commit(await storageDirectory(this.root, 'memory', id), record);
+        await this.commit(this.policy?.shared ? '' : await storageDirectory(this.root, 'memory', id), record);
         return { id, revision: record.revision, deleted: true };
     }
 
@@ -127,6 +141,13 @@ export class Memory {
             if (!this.policy.canWrite()) { throw new Error('Shared memory is read-only or the grant expired'); }
             record.principal = this.policy.principal;
         } else { delete record.principal; }
+        if (this.policy?.shared) {
+            await this.policy.shared.memory.update(record.id, current => {
+                if ((current?.revision ?? 0) !== record.revision - 1 || current?.deleted) { throw new Error('Memory revision conflict; another agent updated it'); }
+                return record;
+            });
+            return;
+        }
         try { await publish(path.join(directory, `${record.revision}.json`), record); }
         catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'EEXIST') { throw new Error('Memory revision conflict; another agent updated it'); }

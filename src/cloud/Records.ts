@@ -33,9 +33,9 @@ export class Records<T> {
         if (!!env.SUPABASE_URL !== !!env.SUPABASE_SECRET_KEY) { throw new Error('Configure both Supabase server settings'); }
     }
     get remote() { return !!this.env.SUPABASE_URL; }
-    private async query(method: string, query = '', body?: unknown) {
+    private async query(method: string, query = '', body?: unknown, minimal = false) {
         const result = await this.request(`${this.env.SUPABASE_URL}/rest/v1/codemap_records?namespace=eq.${encodeURIComponent(this.namespace)}${query}`, {
-            method, headers: { apikey: this.env.SUPABASE_SECRET_KEY!, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            method, headers: { apikey: this.env.SUPABASE_SECRET_KEY!, 'Content-Type': 'application/json', Prefer: minimal ? 'return=minimal' : 'return=representation' },
             body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000), redirect: 'error'
         });
         if (!result.ok) { throw new Error(`CodeMap persistence unavailable (${result.status})`); }
@@ -52,19 +52,28 @@ export class Records<T> {
     async delete(key: string) { await this.take(key); }
     async deletePrefix(prefix: string) {
         if (!/^[a-zA-Z0-9:-]+$/.test(prefix)) { throw new Error('Invalid record prefix'); }
-        if (this.remote) { await this.query('DELETE', `&key=like.${encodeURIComponent(prefix + '*')}`); return; }
+        if (this.remote) { await this.query('DELETE', `&key=like.${encodeURIComponent(prefix + '*')}`, undefined, true); return; }
         await this.loadLocal();
         for (const key of this.memory.keys()) { if (key.startsWith(prefix)) { this.memory.delete(key); } }
         await this.saveLocal();
     }
     async entries(): Promise<Array<[string, T]>> {
         if (!this.remote) { await this.loadLocal(); return [...this.memory]; }
-        return (await this.query('GET', '&select=key,value&limit=10000')).map(row => [row.key, row.value]);
+        const result: Array<[string, T]> = [];
+        for (;;) {
+            const page = await this.query('GET', '&select=key,value&order=key.asc&limit=200&offset=' + result.length);
+            for (const row of page) { result.push([row.key, row.value]); }
+            if (page.length < 200) { return result; }
+        }
+    }
+    async clearWorkspaceData() {
+        if (!this.remote || !/^(memory|conversations|receipts):gh-\d+-\d+$/.test(this.namespace)) { throw new Error('Invalid workspace scope'); }
+        await this.query('DELETE', '', undefined, true);
     }
     async prune() {
         await this.loadLocal();
         const now = Date.now();
-        if (this.remote) { await this.query('DELETE', `&expires=lte.${now}`); return; }
+        if (this.remote) { await this.query('DELETE', `&expires=lte.${now}`, undefined, true); return; }
         for (const [key, value] of this.memory) {
             if (typeof value === 'object' && value && 'expires' in value && Number(value.expires) <= now) { this.memory.delete(key); }
         }

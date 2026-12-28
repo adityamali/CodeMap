@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { IncomingMessage } from 'node:http';
+import { Records } from './Records';
 import { z } from 'zod';
 import { ContextIndex, ContextSnapshot, importTargets } from '../context/ContextIndex';
 import { readJson, isMissing, storageDirectory } from '../context/Store';
@@ -63,6 +64,24 @@ export class Pilot {
         private request: typeof fetch = fetch) {}
 
     private async transact<T>(work: (state: State) => Promise<T> | T, write = true): Promise<T> {
+        if (this.env.SUPABASE_URL) {
+            const store = new Records<State>('workflows', this.env, this.request);
+            const initial = () => stateSchema.parse({ version: 1, sequence: 0, components: [], jobs: [], billing: { status: 'free' }, audit: [] });
+            const stored = await store.get(this.workspace) ?? await store.update(this.workspace, state => state ?? initial());
+            const state = stateSchema.parse(stored);
+            // Never retry callbacks that may already have contacted a billing provider.
+            const result = await work(state);
+            if (write) {
+                state.sequence++;
+                const value = stateSchema.parse(state);
+                if (Buffer.byteLength(JSON.stringify(value)) > 900000) { throw new PilotError(409, 'Workspace history is full. Archive completed jobs.'); }
+                await store.update(this.workspace, current => {
+                    if (current?.sequence !== stored.sequence) { throw new PilotError(409, 'Workspace changed. Reload and retry.'); }
+                    return value;
+                });
+            }
+            return result;
+        }
         const directory = await storageDirectory(this.index.stateRoot, 'pilot');
         const file = path.join(directory, 'state.json');
         const previous = queues.get(file) ?? Promise.resolve();
@@ -225,7 +244,7 @@ export class Pilot {
         });
     }
 
-    async recover() { await this.transact(() => {}); }
+    async recover() { await this.transact(() => {}, !this.env.SUPABASE_URL); }
 
     private async syncJobs() {
         const url = this.env.CODEMAP_RUNNER_URL, secret = this.env.CODEMAP_RUNNER_TOKEN;

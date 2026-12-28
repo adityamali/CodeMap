@@ -14,6 +14,7 @@ import { ContextService } from '../context/ContextService';
 import { ImpactScopeError, impactSchema } from '../context/Impact';
 import { GitHubBrowser } from './GitHubBrowser';
 import { reply } from './http';
+import { sharedState } from './SharedState';
 import { Pilot, PilotError, pilotBody, importCoverage } from './Pilot';
 import { NetGarageAuth } from './NetGarageAuth';
 
@@ -334,7 +335,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                     const target = impactSchema.safeParse({ path: query.get('path'), symbol: query.get('symbol') ?? undefined,
                         line: line === null ? undefined : Number(line) });
                     if (!target.success) { return reply(response, 400, { error: 'Supply an indexed file and an optional symbol' }); }
-                    const service = new ContextService(checkout.index);
+                    const service = new ContextService(checkout.index, { shared: sharedState(route[1], 'browser', env), canWrite: () => false });
                     try { return reply(response, 200, JSON.parse(await service.impact(target.data, 2400, undefined, snapshot))); }
                     catch (error) {
                         if (!(error instanceof ImpactScopeError)) { throw error; }
@@ -354,6 +355,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                 return reply(response, view.status, view.body);
             }
             const server = createContextServer(checkout.index, false, { autoSession: true, graph: true,
+                shared: sharedState(route[1], tokenHash(bearer!).toString('hex'), env),
                 principal: grant?.principal, canWrite: grant?.canWrite ?? (() => !enrolled),
                 onContext: async () => { await (await pilot(checkout.index, route[1])).agentVerified(); } });
             const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: 64 * 1024 });

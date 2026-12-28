@@ -26,10 +26,10 @@ export function memoryPage(value: unknown, budget: number, cursor = 0): string {
 }
 
 export function createContextServer(index: ContextIndex, compact = false, {
-    autoSession = compact, graph = false, canWrite = () => true, principal, onContext
-}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string; onContext?: () => Promise<void> } = {}): McpServer {
+    autoSession = compact, graph = false, canWrite = () => true, principal, shared, onContext
+}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string; shared?: import('./SharedState').SharedState; onContext?: () => Promise<void> } = {}): McpServer {
     const server = new McpServer({ name: 'codemap', version: '0.0.11' }, { instructions: agentInstructions });
-    const service = new ContextService(index, { principal, canWrite });
+    const service = new ContextService(index, { principal, canWrite, shared });
     const sessionId = z.string().uuid().optional().describe('Own returned session ID. Omit for a fresh conversation.');
     const ackReceipt = z.string().uuid().optional().describe('Explicit acknowledgement of the previous received response; requires sessionId');
     const acknowledge = async (session?: string, receipt?: string) => {

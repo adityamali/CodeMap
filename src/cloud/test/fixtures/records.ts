@@ -14,7 +14,8 @@ export function recordsDatabase() {
         const entries = [...rows].filter(([, row]) => row.namespace === namespace && (key === undefined || row.key === key) &&
             (prefix === undefined || row.key.startsWith(prefix)) &&
             (revision === undefined || row.revision === revision) && (expiry === undefined || Number(row.expires ?? Infinity) <= Number(expiry)));
-        if (method === 'GET') { return Response.json(entries.map(([, row]) => structuredClone(row))); }
+        if (method === 'GET') { const offset = Number(url.searchParams.get('offset'));
+            return Response.json(entries.slice(offset, offset + Number(url.searchParams.get('limit') ?? entries.length)).map(([, row]) => structuredClone(row))); }
         if (method === 'DELETE') { for (const [id] of entries) { rows.delete(id); } return Response.json(entries.map(([, row]) => row)); }
         const row = JSON.parse(String(init?.body));
         if (Buffer.byteLength(JSON.stringify(row.value)) > 1048576) { return new Response('', { status: 413 }); }
