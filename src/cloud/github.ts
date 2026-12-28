@@ -7,8 +7,9 @@ import type { ReadableStream } from 'node:stream/web';
 import { createGunzip } from 'node:zlib';
 import { extract } from 'tar';
 import { z } from 'zod';
-import { ContextIndex } from '../context/ContextIndex';
+import { ContextIndex, parserVersion } from '../context/ContextIndex';
 import { isMissing, storageDirectory } from '../context/Store';
+import { repositoryKey, type RepositorySnapshots } from './RepositorySnapshots';
 
 export const repositoryName = z.string().regex(/^[a-zA-Z0-9-]{1,39}\/[-a-zA-Z0-9_.]{1,100}$/).refine(value => !/\/\.{1,2}$/.test(value));
 export const githubRepositorySchema = z.object({
@@ -54,18 +55,23 @@ function limitArchive(bytes: number): Transform {
 async function extractArchive(response: Response, destination: string, signal: AbortSignal): Promise<void> {
     if (!response.body) { throw new Error('GitHub archive is empty'); }
     let entries = 0;
-    const files = extract({ cwd: destination, strip: 1, strict: true, preserveOwner: false, noMtime: true,
-        filter(filePath, entry) {
-            if (++entries > 20_000) { return false; }
-            const segments = filePath.replace(/\/$/, '').split('/');
-            const valid = segments.every(segment => segment.length > 0 && segment !== '.' && segment !== '..' &&
-                !/[\\:\x00-\x1f]/.test(segment) && !['.git', '.codemap'].includes(segment.toLowerCase()));
-            return valid && (('type' in entry && entry.type === 'Directory') ||
-                ('type' in entry && (entry.type === 'File' || entry.type === 'OldFile') && entry.size <= 2 * mib));
-        }
-    });
     await pipeline(Readable.fromWeb(response.body as ReadableStream<Uint8Array>), limitArchive(64 * mib), createGunzip(),
-        limitArchive(128 * mib), files, { signal });
+        limitArchive(128 * mib), async stream => {
+            // Tar stops at the end marker. Drain the bounded stream to check gzip integrity.
+            if (!(stream instanceof Readable)) { throw new Error("Expected archive stream"); }
+            const input = stream.iterator({ destroyOnReturn: false });
+            await extract({ input, cwd: destination, strip: 1, strict: true, preserveOwner: false, noMtime: true,
+                filter(filePath, entry) {
+                    if (++entries > 20_000) { return false; }
+                    const segments = filePath.replace(/\/$/, '').split('/');
+                    const valid = segments.every(segment => segment.length > 0 && segment !== '.' && segment !== '..' &&
+                        !/[\\:\x00-\x1f]/.test(segment) && !['.git', '.codemap'].includes(segment.toLowerCase()));
+                    return valid && (('type' in entry && entry.type === 'Directory') ||
+                        ('type' in entry && (entry.type === 'File' || entry.type === 'OldFile') && entry.size <= 2 * mib));
+                }
+            });
+            for await (const _chunk of stream) { /* consume trailing padding */ }
+        }, { signal });
     if (entries > 20_000) { throw new Error('Archive exceeds the file count limit'); }
 }
 
@@ -96,7 +102,7 @@ export class GitHubApp {
     async user(token: string) {
         const response = await this.call('/user', token, AbortSignal.timeout(10_000));
         check(response);
-        return z.object({ login: z.string().min(1).max(100) }).parse(await response.json());
+        return z.object({ login: z.string().min(1).max(100), id: z.number().int().positive().optional() }).parse(await response.json());
     }
 
     async installations(token: string, page: number) {
@@ -177,15 +183,20 @@ export class GitHubApp {
     }
 }
 
-interface Checkout { revision: string; index: ContextIndex; readers: number }
+interface Checkout { revision: string; graphRevision: string; format: number; index: ContextIndex; readers: number }
 
 export class GitHubRepository {
     private current?: Checkout;
     private state: 'pending' | 'syncing' | 'ready' | 'stale' | 'disconnected' | 'error' = 'pending';
     private readonly versions = new Map<string, Checkout>();
     private checkedAt?: string;
+    private loading?: Promise<void>;
+    private syncing?: Promise<void>;
+    private durable?: boolean;
+    private retryAfter = 0;
 
-    constructor(private readonly app: GitHubApp, private readonly repo: Repository, private readonly stateRoot: string) {}
+    constructor(private readonly app: GitHubApp, private readonly repo: Repository, readonly stateRoot: string,
+        private readonly snapshots?: RepositorySnapshots) {}
 
     private retired = false;
     private queued = false;
@@ -193,6 +204,8 @@ export class GitHubRepository {
     private failure?: string;
 
     queue() { this.queued = true; }
+    async requestRefresh() { this.queue(); await this.snapshots?.requestRefresh(repositoryKey(this.repo)); }
+    async removeSnapshot() { await this.snapshots?.remove(repositoryKey(this.repo)); }
 
     restore() { this.retired = false; }
 
@@ -202,7 +215,58 @@ export class GitHubRepository {
         return true;
     }
 
-    status() { return { state: this.queued ? 'queued' : this.state, failure: this.failure, repository: this.repo.repository, revision: this.current?.revision, checkedAt: this.checkedAt }; }
+    status() { return { state: this.queued ? 'queued' : this.state, failure: this.failure, repository: this.repo.repository,
+        revision: this.current?.revision, checkedAt: this.checkedAt, persisted: this.durable }; }
+    async describe() {
+        if (this.current || !this.snapshots || this.state === 'disconnected') { return this.status(); }
+        const head = await this.snapshots.head(repositoryKey(this.repo));
+        return head ? { ...this.status(), state: this.queued || head.requestedAt ? 'queued' : 'ready', revision: head.current.revision,
+            checkedAt: new Date(head.current.checkedAt).toISOString(), persisted: true } : this.status();
+    }
+
+    private async loadSnapshot(indexRevision?: string) {
+        const saved = await this.snapshots?.restore(repositoryKey(this.repo), this.stateRoot, indexRevision);
+        if (!saved) { return; }
+        const checkout: Checkout = { revision: saved.revision, graphRevision: (await saved.index.refresh()).revision,
+            format: saved.parserVersion, index: saved.index, readers: 0 };
+        this.versions.set(checkout.graphRevision, checkout);
+        if (!indexRevision) {
+            this.current = checkout; this.durable = true; this.state = 'ready';
+            this.checkedAt = new Date(saved.checkedAt).toISOString();
+        }
+        return checkout;
+    }
+
+    /** Active use checks upstream at most every five minutes; cold starts restore
+     * the saved graph first. Temporary GitHub failures keep the last good graph. */
+    async ensure(signal: AbortSignal, background?: (job: Promise<void>) => void, allowPending = false) {
+        this.loading ??= this.current ? Promise.resolve() : this.loadSnapshot().then(() => {}, () => { this.failure = 'Saved repository is temporarily unavailable'; });
+        await this.loading;
+        if (this.retired) { return; }
+        let requested = false;
+        try {
+            const head = await this.snapshots?.head(repositoryKey(this.repo));
+            requested = (head?.requestedAt ?? 0) > (head?.current.checkedAt ?? 0);
+            if (head && head.current.indexRevision !== this.current?.graphRevision && head.current.checkedAt > Date.parse(this.checkedAt ?? '1970-01-01')) {
+                await this.loadSnapshot();
+            }
+        } catch { this.failure = 'Snapshot storage is temporarily unavailable; using the saved local graph'; }
+        if (Date.now() < this.retryAfter && this.current && !this.queued && !requested) { return; }
+        if (!this.current || this.queued || requested || this.current.format !== parserVersion ||
+            Date.now() - Date.parse(this.checkedAt ?? '1970-01-01') > 5 * 60_000) {
+            const job = this.sync(signal, !background && !this.current);
+            if (background && (this.current || allowPending)) { background(job); return; }
+            await job;
+        }
+    }
+
+    async acquireRevision(revision?: string) {
+        if (!revision || this.current?.graphRevision === revision) { return this.acquire(); }
+        const checkout = this.versions.get(revision) ?? await this.loadSnapshot(revision);
+        if (!checkout || this.retired) { return; }
+        checkout.readers++;
+        return { index: checkout.index, release: () => { checkout.readers--; } };
+    }
 
     acquire() {
         const checkout = this.current;
@@ -211,21 +275,31 @@ export class GitHubRepository {
         return { index: checkout.index, release: () => { checkout.readers--; } };
     }
 
-    async sync(shutdown: AbortSignal): Promise<void> {
-        if (this.retired || this.busy) { return; }
-        this.queued = false;
-        this.busy = true;
-        try { await this.update(shutdown); }
-        finally { this.busy = false; }
+    async sync(shutdown: AbortSignal, waitForOther = !this.current): Promise<void> {
+        if (this.retired) { return; }
+        if (!this.syncing) {
+            this.queued = false; this.busy = true;
+            this.syncing = (async () => {
+                if (this.snapshots) {
+                    const refreshed = await this.snapshots.refresh(repositoryKey(this.repo), () => this.update(shutdown), waitForOther);
+                    if (!refreshed && !this.current) { await this.loadSnapshot(); }
+                } else { await this.update(shutdown); }
+            })().catch(() => {
+                this.state = this.current ? 'stale' : 'error'; this.retryAfter = Date.now() + 60000;
+                this.failure = 'Repository refresh is temporarily unavailable. The last saved snapshot is retained.';
+            }).finally(() => { this.busy = false; this.syncing = undefined; });
+        }
+        await this.syncing;
     }
 
     private async update(shutdown: AbortSignal) {
         this.failure = undefined;
         this.state = 'syncing';
         const signal = AbortSignal.any([shutdown, AbortSignal.timeout(60_000)]);
+        const checkedAt = Date.now();
         try {
             const { revision, download } = await this.app.checkout(this.repo, signal);
-            let next = this.versions.get(revision);
+            let next = [...this.versions.values()].find(item => item.revision === revision && item.format === parserVersion);
             if (!next) {
                 const directory = await storageDirectory(this.stateRoot, 'github');
                 const target = path.join(directory, `${this.repo.repositoryId}-${revision}`);
@@ -239,12 +313,17 @@ export class GitHubRepository {
                     } finally { await fs.rm(temporary, { recursive: true, force: true }); }
                 }
                 const index = new ContextIndex(target, this.stateRoot, true, true);
-                await index.refresh();
-                next = { revision, index, readers: 0 };
-                this.versions.set(revision, next);
+                const snapshot = await index.refresh();
+                next = { revision, graphRevision: snapshot.revision, format: parserVersion, index, readers: 0 };
+                this.versions.set(snapshot.revision, next);
             }
             this.current = next;
+            if (this.snapshots) {
+                await this.snapshots.save(repositoryKey(this.repo), revision, next.index, checkedAt);
+                this.durable = true;
+            }
             this.state = 'ready';
+            this.retryAfter = 0;
         } catch (error) {
             this.failure = error instanceof GitHubError ? 'GitHub HTTP ' + error.status +
                 (error.rateLimited ? ' · rate limited' : ' · check installation access') :
@@ -256,6 +335,7 @@ export class GitHubRepository {
             } else {
                 this.state = this.current ? 'stale' : 'error';
             }
+            this.retryAfter = Date.now() + 60_000;
         }
         this.checkedAt = new Date().toISOString();
         // Reconcile abandoned checkouts left behind by an earlier process.
@@ -263,13 +343,13 @@ export class GitHubRepository {
         for (const name of await fs.readdir(directory)) {
             if (/^incoming-[a-zA-Z0-9]{6}$/.test(name) ||
                 (name.startsWith(this.repo.repositoryId + '-') && /^\d+-[a-f0-9]{40}$/.test(name) &&
-                    !this.versions.has(name.split('-')[1]))) {
+                    ![...this.versions.values()].some(item => item.revision === name.split('-')[1]))) {
                 await fs.rm(path.join(directory, name), { recursive: true, force: true });
             }
         }
         for (const [revision, old] of this.versions) {
             if (old === this.current || old.readers) { continue; }
-            await fs.rm(old.index.root, { recursive: true, force: true });
+            if (old.index.root !== this.current?.index.root) { await fs.rm(old.index.root, { recursive: true, force: true }); }
             this.versions.delete(revision);
         }
     }

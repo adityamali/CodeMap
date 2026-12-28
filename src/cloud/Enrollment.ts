@@ -1,8 +1,10 @@
+import { Records } from './Records';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { digest, publish, readJson, storageDirectory } from '../context/Store';
 import { GitHubApp, GitHubRepository, githubRepositorySchema, type Repository } from './github';
+import { RepositorySnapshots } from './RepositorySnapshots';
 
 const workspaceId = (repo: Repository) => `gh-${repo.installationId}-${repo.repositoryId}`;
 const recordPattern = /^gh-\d+-\d+\.json$/;
@@ -12,6 +14,7 @@ export class Enrollment {
     private readonly access = new Map<string, number>();
     private pending = 0;
     private changes = Promise.resolve();
+    private remote?: Records<Repository>;
 
     private serialize<T>(operation: () => Promise<T>) {
         const result = this.changes.then(operation);
@@ -19,11 +22,15 @@ export class Enrollment {
         return result;
     }
 
-    private constructor(readonly app: GitHubApp, private readonly directory: string) {}
+    private constructor(readonly app: GitHubApp, private readonly directory: string, private readonly snapshots?: RepositorySnapshots) {}
 
-    static async open(app: GitHubApp, stateRoot: string): Promise<Enrollment> {
+    static async open(app: GitHubApp, stateRoot: string, env?: NodeJS.ProcessEnv): Promise<Enrollment> {
         const directory = await storageDirectory(stateRoot, 'github-enrollment');
-        const store = new Enrollment(app, directory);
+        const store = new Enrollment(app, directory, env?.SUPABASE_URL ? new RepositorySnapshots(env) : undefined);
+        if (env?.SUPABASE_URL) {
+            store.remote = new Records<Repository>('repositories', env);
+            await store.refresh(); return store;
+        }
         for (const file of await fs.readdir(directory)) {
             if (/^gh-\d+-\d+\.removing$/.test(file)) {
                 await store.purge(file.split('.')[0]);
@@ -37,11 +44,21 @@ export class Enrollment {
         return store;
     }
 
+    async refresh() {
+        if (!this.remote) { return; }
+        const rows = await this.remote.entries();
+        const active = new Set(rows.map(([id]) => id));
+        for (const [id, project] of this.projects) {
+            if (!active.has(id)) { project.repository.retire(); this.projects.delete(id); }
+        }
+        for (const [, value] of rows) { await this.add(githubRepositorySchema.parse(value)); }
+    }
+
     private async add(repo: Repository): Promise<string> {
         const id = workspaceId(repo);
         if (this.projects.has(id)) { return id; }
         const state = await storageDirectory(this.directory, id);
-        if (!this.projects.has(id)) { this.projects.set(id, { repo, repository: new GitHubRepository(this.app, repo, state) }); }
+        if (!this.projects.has(id)) { this.projects.set(id, { repo, repository: new GitHubRepository(this.app, repo, state, this.snapshots) }); }
         return id;
     }
 
@@ -67,11 +84,14 @@ export class Enrollment {
         return this.serialize(async () => {
             if (this.projects.get(id) !== project || !project.repository.retire()) { return 'busy'; }
             try {
-                await fs.rename(path.join(this.directory, id + '.json'), path.join(this.directory, id + '.removing'));
+                if (this.remote) { await this.remote.delete(id); }
+                else { await fs.rename(path.join(this.directory, id + '.json'), path.join(this.directory, id + '.removing')); }
             } catch (error) { project.repository.restore(); throw error; }
             this.projects.delete(id);
+            await project.repository.removeSnapshot();
             for (const key of this.access.keys()) { if (key.startsWith(id + ':')) { this.access.delete(key); } }
-            await this.purge(id);
+            if (this.remote) { await fs.rm(path.join(this.directory, id), { recursive: true, force: true }); }
+            else { await this.purge(id); }
             return 'removed';
         });
     }
@@ -79,6 +99,7 @@ export class Enrollment {
     private async reconcile(id: string, repo: Repository) {
         const project = this.projects.get(id);
         if (!project || workspaceId(repo) !== id || project.repo.repository === repo.repository) { return; }
+        if (this.remote) { await this.remote.set(id, repo); project.repo.repository = repo.repository; return; }
         const temporary = path.join(this.directory, randomUUID() + '.tmp');
         try {
             await publish(temporary, repo);
@@ -107,7 +128,7 @@ export class Enrollment {
                         const project = this.projects.get(id);
                         if (project) {
                             this.remember(id, token);
-                            repositories.push({ id, admin, ...project.repository.status() });
+                            repositories.push({ id, admin, ...await project.repository.describe() });
                         }
                         if (!ids.size) { break; }
                     }
@@ -149,7 +170,8 @@ export class Enrollment {
                     if (this.projects.size >= 100) { throw new Error('The repository limit has been reached'); }
                     const removing = await fs.readdir(this.directory);
                     if (removing.includes(id + '.removing')) { throw new Error('Workspace cleanup pending'); }
-                    await publish(path.join(this.directory, id + '.json'), repo);
+                    if (this.remote) { await this.remote.set(id, repo); }
+                    else { await publish(path.join(this.directory, id + '.json'), repo); }
                     await this.add(repo);
                 } else { await this.reconcile(id, repo); }
                 this.remember(id, token);

@@ -27,7 +27,7 @@ const fileSchema = z.object({
     imports: z.array(z.string()), dependencies: z.array(z.string()), importSites: z.array(importSiteSchema).optional(),
     preview: z.string(), complexity: z.number(), functions: z.number(), classes: z.number(), namespace: z.string().optional()
 });
-const parserVersion = 2;
+export const parserVersion = 2;
 const indexSchema = z.object({ version: z.literal(1), parserVersion: z.literal(parserVersion), files: z.array(fileSchema) });
 export type ContextFile = z.infer<typeof fileSchema>;
 export type ContextSymbol = z.infer<typeof symbolSchema>;
@@ -40,6 +40,12 @@ export interface ContextSnapshot {
     skipped: number;
     unsupportedSources?: string[];
     coverage?: { unsupported: number; oversized: number; unresolved: number };
+}
+
+export function storedSnapshot(value: unknown): ContextSnapshot {
+    return z.object({ version: z.literal(1), revision: z.string().regex(/^[a-f0-9]{16}$/), files: z.array(fileSchema).max(20000),
+        parsed: z.number(), reused: z.number(), skipped: z.number(), unsupportedSources: z.array(z.string()).optional(),
+        coverage: z.object({ unsupported: z.number(), oversized: z.number(), unresolved: z.number() }).optional() }).parse(value);
 }
 
 export const importTargets = (site: z.infer<typeof importSiteSchema>): string[] => site.targets ?? (site.target ? [site.target] : []);
@@ -75,6 +81,15 @@ export class ContextIndex {
     private state?: IndexState;
 
     constructor(readonly root: string, readonly stateRoot = root, private readonly containResolution = false, private readonly immutable = false) {}
+
+    /** A verified, immutable persisted checkout already contains its exact graph. */
+    static async fromSnapshot(root: string, stateRoot: string, snapshot: ContextSnapshot) {
+        const realRoot = await fs.realpath(root);
+        if (realRoot !== root) { throw new Error('Snapshot root must not be a symlink'); }
+        const index = new ContextIndex(root, stateRoot, true, true);
+        index.state = { root, snapshot: storedSnapshot(snapshot), stamps: new Map() };
+        return index;
+    }
 
     // Coalesce concurrent requests. Each refresh checks membership and on-disk metadata.
     refresh(): Promise<ContextSnapshot> {
