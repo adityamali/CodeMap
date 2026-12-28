@@ -124,7 +124,12 @@ test('fleet and agent jobs execute in isolated worktrees through the reference r
     await exec('git', ['-c', 'user.name=CodeMap Test', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Fixture'], { cwd: f.root });
     const runner = await createWorkflowRunner({ CODEMAP_RUNNER_TOKEN: 'test-runner-credential-32-characters',
         CODEMAP_RUNNER_ROOTS: JSON.stringify({ pilot: f.root }), CODEMAP_RUNNER_STATE_DIR: path.join(f.directory, 'runner'),
-        CODEMAP_AGENT_COMMAND: JSON.stringify([process.execPath, '-e', 'process.stdin.resume();process.stdin.on("end",()=>{require("fs").writeFileSync("agent-result.txt","done");console.log("Task completed")})']) });
+        ...(process.env.CODEMAP_TEST_IMAGE ? { CODEMAP_AGENT_IMAGE: process.env.CODEMAP_TEST_IMAGE,
+            CODEMAP_AGENT_COMMAND: JSON.stringify(['node', '-e', `const fs = require('fs');
+                if (!process.getuid() || process.env.HOME === '/root' || fs.existsSync('/var/run/docker.sock') ||
+                    fs.existsSync('/workspace/../runner') || process.env.CODEMAP_RUNNER_TOKEN ||
+                    Object.keys(require('os').networkInterfaces()).some(name => name !== 'lo')) process.exit(1);
+                fs.writeFileSync('agent-result.txt', 'done');`]) } : {}) });
     const runnerBase = await listen(runner); t.after(() => close(runner));
     let dispatched = 0;
     await f.restart({ CODEMAP_RUNNER_URL: 'https://runner.example/jobs', CODEMAP_RUNNER_TOKEN: 'test-runner-credential-32-characters' }, async (input, init) => {
@@ -144,6 +149,11 @@ test('fleet and agent jobs execute in isolated worktrees through the reference r
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         const result: { status: string; output: string } = view.jobs.find((item: { id: string }) => item.id === draft.id);
+        if (kind === 'agent' && !process.env.CODEMAP_TEST_IMAGE) {
+            assert.equal(result.status, 'failed');
+            assert.match(result.output, /No agent command/);
+            continue;
+        }
         assert.equal(result.status, 'succeeded', result.output);
         const worktree = path.join(f.directory, 'runner', draft.id + '-0');
         if (kind === 'fleet') { assert.match(await fs.readFile(path.join(worktree, 'main.ts'), 'utf8'), /"after"/); }

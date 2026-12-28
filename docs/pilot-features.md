@@ -16,7 +16,7 @@ Metadata survives restarts and synchronization. A source revision change makes v
 
 Existing repository authorization applies to every new endpoint. Readers can inspect catalog, scorecards and job evidence. GitHub repository administrators can change components, render templates, create/execute jobs and manage billing. Operator-configured workspace tokens administer their own workspace. MCP-only grants cannot access platform endpoints.
 
-Platform state is in `<workspace-state-root>/.codemap/pilot/state.json`. Atomic replacement and a process-local queue serialize updates in the supported single-instance deployment. Form writes include a workspace sequence to reject stale concurrent edits. Bounded administration history records the browser login where available, or an operator/token role. It is not an immutable enterprise audit log.
+Hosted platform state uses shared records and optimistic concurrency. On local installations platform state is in `<workspace-state-root>/.codemap/pilot/state.json`. Atomic replacement and a process-local queue serialize updates in the supported single-instance deployment. Form writes include a workspace sequence to reject stale concurrent edits. Bounded administration history records the browser login where available, or an operator/token role. It is not an immutable enterprise audit log.
 
 Limits are 200 components, 100 retained jobs and 200 recent administration events. Preview and result storage are bounded. Archive finished jobs to free space. Include platform state in workspace backups. Supported workspace disconnect removes it with the rest of that workspace's state. Disconnect is blocked while a workflow is running or a billing connection remains. Runner worktrees require separate operator cleanup.
 
@@ -24,7 +24,7 @@ Limits are 200 components, 100 retained jobs and 200 recent administration event
 
 **New fleet change** performs literal find/replace across selected components in the current workspace. It creates a revision-bound draft with exact before/after contents and occurrence counts. It rejects empty changes and previews above 100 files or approximately 300 KB. Drafting does not edit connected source.
 
-**New agent job** creates one instructed task per selected component. Review tasks and approve execution separately. Each task receives an isolated Git worktree from the reference runner. Component roots provide context, not a filesystem sandbox.
+**New agent job** creates one instructed task per selected component. Review tasks and approve execution separately. Each task receives an isolated Git worktree from the reference runner. The reference runner mounts only the approved component into a disposable network-disabled container. The container has a read-only root, no Linux capabilities, and limited memory, CPU and processes.
 
 Export plans as JSON or execute through a configured HTTPS runner. Source changes invalidate approval. Job IDs prevent duplicate execution. Ambiguous delivery becomes interrupted and is not retried automatically. Running jobs refresh in the visible workflow view and can be refreshed manually. Persisted runner status survives web-server restarts.
 
@@ -40,10 +40,10 @@ Build with `npm run cloud:build`. Run `node dist/cloud-runner.js` as a separate 
 | `CODEMAP_RUNNER_ROOTS` | JSON map from allowed workspace IDs to absolute clone paths |
 | `CODEMAP_RUNNER_STATE_DIR` | Absolute persistent directory for receipts and worktrees |
 | `CODEMAP_RUNNER_PORT` | Loopback port, defaults to 8091 |
-| `CODEMAP_AGENT_COMMAND` | Optional JSON array of a trusted adapter executable and literal arguments |
-| `CODEMAP_AGENT_ENV_KEYS` | Optional comma-separated environment names passed to the adapter, beyond PATH, HOME and TMPDIR |
+| `CODEMAP_AGENT_COMMAND` | Optional JSON command array inside the container |
+| `CODEMAP_AGENT_IMAGE` | Required for agent commands. Preload a reviewed Docker image pinned by @sha256 digest. Host environment variables are never passed to the container. |
 
-The adapter receives JSON on standard input containing task, component, root, revision and instructions. Its working directory is the isolated worktree. Exit zero means completion. Bounded output becomes the job result. Choose an adapter that reports failures and meaningful test evidence. Configuring or opening CodeMap does not invoke a model.
+The adapter receives JSON on standard input containing task, component, root, revision and instructions. Its working directory is /workspace, mounted from the approved component. Use a dedicated non-root Unix worker with Docker and host disk quotas. Exit zero means completion. Bounded output becomes the job result. Choose an adapter that reports failures and meaningful test evidence. Configuring or opening CodeMap does not invoke a model.
 
 Put an HTTPS reverse proxy before the runner's loopback `/jobs` endpoint. Configure the web service with
 
