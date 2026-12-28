@@ -1,6 +1,6 @@
 # CodeMap cloud service
 
-CodeMap builds a shared graph for people and coding agents from GitHub repositories or project checkouts you mount on the host. It indexes JavaScript, TypeScript, Python, Go, Java, and Markdown/MDX.
+CodeMap builds a shared graph for people and coding agents from GitHub repositories or project checkouts you mount on the host. It indexes JavaScript, HTML/CSS, SQL, Python, TypeScript, Java, Bash/Shell, C#, C++, PowerShell, C, PHP, Go, Rust, and Kotlin, plus JSX/TSX, Vue, Svelte, Astro, Blade, Razor, and Markdown/MDX. See [language and framework coverage](agent-context.md#supported-languages) for static-analysis limits.
 
 ## Explore a workspace in your browser
 

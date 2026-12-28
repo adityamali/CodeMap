@@ -40,7 +40,7 @@ Acknowledge only consumed receipts; reset after compaction. Source changes inval
 
 ## Local data
 
-Indexing/retrieval require no API key, model call, or cloud database. Data stays in .codemap/; exclude it from Git. JS/TS and Markdown are supported. Nested .gitignore and .codemapignore rules apply, along with default credential-name, generated-file and symlink exclusions. Explicitly exclude sensitive material before connecting; filenames are not general secret detection. An agent provider handles any returned project content under its own settings.
+Indexing/retrieval require no API key, model call, or cloud database. Data stays in .codemap/; exclude it from Git. JavaScript/TypeScript, HTML/CSS, SQL, Python, Java, Shell, C#, C++, PowerShell, C, PHP, Go, Rust, Kotlin, common hybrid templates and Markdown are indexed. Symbol-level caller analysis is JS/TS only; other languages use file-level relationships and static extraction. Nested .gitignore and .codemapignore rules apply, along with default credential-name, generated-file and symlink exclusions. Explicitly exclude sensitive material before connecting; filenames are not general secret detection. An agent provider handles any returned project content under its own settings.
 
 Keep the server installation in place, or reconnect after moving it. These are cooperative local agents, not authenticated multi-tenant access controls. See docs/agent-context.md for storage, freshness, budgets, and limitations.
 

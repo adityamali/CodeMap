@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { languageOf } from '../context/Languages';
 
 export class ProjectStructureProvider implements vscode.TreeDataProvider<FileItem> {
     private _onDidChangeTreeData: vscode.EventEmitter<FileItem | undefined | null | void> = new vscode.EventEmitter<FileItem | undefined | null | void>();
@@ -103,8 +104,8 @@ export class ProjectStructureProvider implements vscode.TreeDataProvider<FileIte
     }
 
     private _getFileInfo(filePath: string, stat: fs.Stats): FileInfo {
-        const ext = path.extname(filePath).toLowerCase();
-        const isCodeFile = ['.ts', '.tsx', '.js', '.jsx', '.py', '.java', '.cs', '.cpp', '.c', '.h'].includes(ext);
+        const language = languageOf(filePath);
+        const isCodeFile = !!language && language !== 'Markdown';
 
         let complexity = 0;
         let lines = 0;

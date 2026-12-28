@@ -11,7 +11,7 @@ Open the server's root URL to explore the graph workspace. The sample project le
 ## Features
 
 - Architecture, data-flow, class, and complexity visualizations in VS Code.
-- A local context database in `.codemap/index.json`, with declarations and import edges for JavaScript, TypeScript, Python, Go, and Java, plus Markdown headings and content hashes.
+- A local context database in `.codemap/index.json`, with declarations and static local dependency edges across 15 language families and common hybrid components/templates, plus Markdown headings and content hashes.
 - Budgeted context retrieval and exact implementation-range reads through `codemap_context` and `codemap_source`.
 - Session-aware deltas with explicit acknowledgements, durable receipts, and reset after compaction.
 - JavaScript/TypeScript change-impact reports with statically resolved callers, import-linked test candidates, and warnings for stale handoffs.
@@ -54,7 +54,7 @@ Review the brief and paste it into an agent, or pass it as the agent's initial i
 
 `setup` prints agent-specific registration instructions using absolute paths. It does not change agent configurations. Add `.codemap/` to the target project's `.gitignore`; use `.codemapignore` to exclude private source/docs. Filename exclusions are not a general secret detector. Returned project content is visible to the connected agent and its provider.
 
-The index supports JavaScript, TypeScript, Python, Go, Java, and Markdown/MDX. Source reads are capped at 200 lines. Token budgets estimate UTF-8 bytes / 4. Unsaved editor buffers are outside the index. See [language and import coverage](docs/agent-context.md#supported-languages).
+The index supports JavaScript, HTML/CSS, SQL, Python, TypeScript, Java, Bash/Shell, C#, C++, PowerShell, C, PHP, Go, Rust, and Kotlin, plus JSX/TSX, Vue, Svelte, Astro, Blade, Razor, and Markdown/MDX. Source reads are capped at 200 lines. Token budgets estimate UTF-8 bytes / 4. Unsaved editor buffers are outside the index. See [language and import coverage](docs/agent-context.md#supported-languages).
 
 Read [the context architecture, research, integration guide, and token-saving roadmap](docs/agent-context.md) for details, limits, and the measurement plan. Run `npm run benchmark:context -- --query 'ProjectAnalyzer'` for a packet-size comparison; it does not measure end-to-end agent savings.
 

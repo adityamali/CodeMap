@@ -23,7 +23,7 @@ Architecture and data-flow module graphs use the same indexed file identities an
 
 The database is a versioned JSON snapshot with file hashes, source ranges, declaration signatures, import specifiers, resolved local dependencies, Markdown headings, and short document previews. Each refresh walks the project and checks file identity, size, and modification and change times. A running process reuses entries whose metadata matches, reads and hashes changed files, and checks import resolution against the current project. A fresh process verifies cached parses by content hash. CodeMap atomically publishes the snapshot when its contents change. Deleted or newly excluded files disappear. Separate agent processes share the index and source-linked memory. Each conversation has its own acknowledged context receipts.
 
-The index includes JavaScript, TypeScript, Python, Go, Java, and Markdown/MDX. TypeScript resolves local JS/TS imports, re-exports, `require`, dynamic string-literal imports, index modules, and tsconfig path aliases. External packages remain import specifiers. Graph edges connect indexed project files. See [supported languages](#supported-languages).
+The index includes JavaScript, HTML/CSS, SQL, Python, TypeScript, Java, Bash/Shell, C#, C++, PowerShell, C, PHP, Go, Rust, and Kotlin, plus common hybrid component and template files and Markdown/MDX. TypeScript resolves local JS/TS imports, re-exports, `require`, dynamic string-literal imports, index modules, and tsconfig path aliases. External packages remain import specifiers. Graph edges connect indexed project files. See [supported languages](#supported-languages).
 
 An in-memory lexical index finds candidates using file paths, symbol names and signatures, document headings, and previews. Exact paths receive priority. Search adds capped one-hop imports and dependents. Source evidence is scored within that candidate set, and the response includes file and line references for follow-up reads.
 
@@ -97,15 +97,31 @@ These connections use the documented MCP interfaces for [Codex](https://learn.ch
 
 ## Supported languages
 
-| Language | Indexed structure and local imports |
+| Language / files | Indexed structure and local imports |
 | --- | --- |
-| JavaScript and TypeScript | Declarations, import aliases, source excerpts, and compiler-resolved symbol impact |
-| Python | Classes and functions, relative imports, and module lookups from the repository root or `src/` |
-| Go | Types, functions, and methods, with package imports resolved against a root `go.mod` |
-| Java | Types and methods, with imports resolved from indexed package and type declarations |
-| Markdown and MDX | Headings and excerpts |
+| JavaScript / TypeScript (`js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts`) | AST declarations, static imports/re-exports, `require`, literal dynamic imports, tsconfig/jsconfig aliases, and compiler-resolved symbol impact |
+| HTML (`html`, `htm`, `xhtml`) | Inline scripts, local script/style URLs, original source lines |
+| CSS / Sass / Less (`css`, `scss`, `sass`, `less`) | Selectors and brace-based rules, static `@import`, `@use`, `@forward`, local `url()` references and Sass partials |
+| SQL (`sql`, `psql`, `ddl`, `dml`) | Named CREATE definitions, unambiguous local table/view/routine references, PostgreSQL `\i` / `\ir` and SQLCMD `:r` file includes; quoted identifiers supported |
+| Python (`py`, `pyi`) | AST classes, functions and methods; relative imports and module lookups from the repository root or `src/` |
+| Java (`java`) | AST types and methods; indexed package/type imports |
+| Bash / Shell (`sh`, `bash`, `zsh`, `ksh`, `fish`, common shell rc files) | Function declarations and literal `source` / dot-source paths |
+| C# (`cs`) | Types, common method signatures, namespaces and indexed `using` dependencies |
+| C / C++ (`c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `hxx`, `ipp`, `ixx`) | Types, common function/method signatures and prototypes, local `#include` targets |
+| PowerShell (`ps1`, `psm1`, `psd1`) | Functions and literal module/dot-source paths, including `$PSScriptRoot` |
+| PHP (`php`, `phtml`, `blade.php`) | Namespaces, classes, functions/methods, static require/include, indexed `use` names and Blade view includes/extends |
+| Go (`go`) | AST types, functions and methods; package imports against a root `go.mod` |
+| Rust (`rs`) | Types and functions; file modules and local `crate` / `self` / `super` use paths |
+| Kotlin (`kt`, `kts`) | Types and functions; package/type imports and package wildcards |
+| Vue / Svelte / Astro (`vue`, `svelte`, `astro`) | Embedded JS/TS and Astro frontmatter, imports, linked scripts/styles and embedded stylesheet imports, with original line evidence |
+| ASP.NET Razor (`razor`, `cshtml`) | Common C# declarations, `@using` dependencies and literal `<partial name="...">` view references |
+| Markdown / MDX (`md`, `mdx`) | Headings and excerpts; top-level single-line MDX ESM imports/re-exports |
 
-Python, Go, and Java support exact source reads, workspace graphs, and file-level change impact. Installed dependencies, nested Go modules, and language-specific runtime resolution are outside this index.
+Every listed source language supports source reads, language filters, workspace/network graphs, retrieval and file-level reverse-import impact. Markdown/MDX remains a document for headings and source reads. The VS Code explorer uses the same language registry. The web viewer highlights all listed language families; hybrid components use markup highlighting, and embedded scripts are indexed separately. Existing indexes automatically rebuild when the parser version changes.
+
+Framework source support includes React/Next.js JSX and TSX, Angular external `templateUrl` / `styleUrl` / `styleUrls`, Vue/Nuxt SFCs, Svelte/SvelteKit components, Astro frontmatter/components, Laravel Blade views, and ASP.NET Razor partials. Standard Python, Java, Go, C#, Rust and Kotlin source patterns also apply to frameworks such as Django/FastAPI, Spring, Gin, ASP.NET, Axum and Ktor; framework packages remain external specifiers. Hybrid module imports honor tsconfig/jsconfig paths, with conventional `@/`, `~/` and `$lib/` fallbacks when no matching path mapping exists.
+
+JavaScript/TypeScript, Python, Go and Java use syntax-tree extraction. The additional language families use best-effort static declaration/import extraction, without running source, package managers, preprocessors or framework builds. Their declaration ranges and complexity are approximate; Sass indentation-only blocks have no brace-based symbol ranges. Graph edges resolve only to indexed project files; ambiguous definitions, computed imports, framework-generated routes, dependency injection, macros, runtime reflection, installed dependencies, arbitrary bundler aliases and compiler search paths remain outside the analysis. C/C++ header search uses the source directory, repository root, `include/`, `src/`, then an unambiguous indexed suffix. Symbol-level caller analysis and class diagrams remain limited to JavaScript/TypeScript; file-level relationships work across supported languages.
 
 ## Change impact
 

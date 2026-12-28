@@ -516,3 +516,40 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
         assert.equal((await request('/workspaces/gh-12-22/map', { headers })).status, 401);
     }, { request });
 });
+
+test('workspace maps, filters, networks and source views expose all supported language families', async t => {
+    const { alpha, env, cleanup } = await fixture();
+    t.after(cleanup);
+    const sources: Array<[string, string, string]> = [
+        ['app.js', 'JavaScript', 'export function run() {}'], ['app.tsx', 'TypeScript', 'export const App = () => <h1>Hello</h1>;'],
+        ['index.html', 'HTML', '<script src="./app.js"></script>'], ['style.css', 'CSS', '.app { color: red; }'],
+        ['schema.sql', 'SQL', 'CREATE TABLE users (id INT);'], ['app.py', 'Python', 'def run():\n    pass'],
+        ['App.java', 'Java', 'public class App {}'], ['run.sh', 'Shell', 'run() { echo hello; }'],
+        ['App.cs', 'C#', 'public class App {}'], ['app.cpp', 'C++', 'int main() { return 0; }'],
+        ['run.ps1', 'PowerShell', 'function Get-Value { return 1 }'], ['app.c', 'C', 'int main(void) { return 0; }'],
+        ['app.php', 'PHP', '<?php function run() {}'], ['app.go', 'Go', 'package main\nfunc main() {}'],
+        ['app.rs', 'Rust', 'pub fn run() {}'], ['App.kt', 'Kotlin', 'fun run() {}'],
+        ['App.vue', 'Vue', '<script setup>import "./app.js";</script>'], ['App.svelte', 'Svelte', '<h1>Hello</h1>'],
+        ['page.astro', 'Astro', '<h1>Hello</h1>'], ['Index.cshtml', 'Razor', '<h1>Hello</h1>']
+    ];
+    await Promise.all(sources.map(([name, , content]) => fs.writeFile(path.join(alpha.root, name), content)));
+    await withServer(env, async base => {
+        const headers = { Authorization: `Bearer ${alpha.token}` };
+        const get = async (route: string) => {
+            const response = await fetch(base + '/workspaces/alpha/' + route, { headers });
+            assert.equal(response.status, 200, route);
+            return response.json();
+        };
+        const network = await get('network');
+        for (const [name, language] of sources) {
+            const map = await get('map?' + new URLSearchParams({ language }));
+            assert.ok(map.files.some((file: { path: string; language: string }) => file.path === name && file.language === language), name);
+            assert.equal(network.languages[network.paths.indexOf(name)], language, name);
+            const source = await get('file?' + new URLSearchParams({ path: name }));
+            assert.equal(source.file.language, language, name);
+            assert.match(source.source, /1:/);
+        }
+        const html = network.paths.indexOf('index.html');
+        assert.deepEqual(network.imports[html].map((id: number) => network.paths[id]), ['app.js']);
+    });
+});
