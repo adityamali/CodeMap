@@ -1,5 +1,6 @@
 {
   "name": "codemap",
+  "license": "GPL-3.0-only",
   "displayName": "CodeMap",
   "description": "Visualize project architecture and serve local, budgeted code context to coding agents over MCP",
   "version": "0.0.11",

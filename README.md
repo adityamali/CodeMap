@@ -68,3 +68,7 @@ Run `npm run benchmark:agents -- --tasks cache,privacy,sharing` for a live Codex
 - `media/` — visualization webview.
 - `docs/agent-context.md` — current context architecture and planned improvements.
 - `DESIGN.md` — original visualization design.
+
+## License
+
+CodeMap is licensed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only). Third-party components retain their own licenses and notices.
