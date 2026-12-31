@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { ContextIndex } from '../../context/ContextIndex';
 import { GitHubApp, GitHubRepository } from '../github';
 import { RepositorySnapshots, repositoryKey } from '../RepositorySnapshots';
+import { repositoryPreview } from '../RepositoryPreview';
 import { recordsDatabase } from './fixtures/records';
 
 const repo = { installationId: 1, repositoryId: 2, repository: 'team/repo' };
@@ -29,7 +30,13 @@ test('a fresh function restores exact generated graph and sources without contac
     let githubCalls = 0;
     const app = { checkout: async () => { githubCalls++; throw new Error('GitHub offline'); } } as unknown as GitHubApp;
     const repository = new GitHubRepository(app, repo, cold, new RepositorySnapshots(db.env, db.request));
+    const coldStatus = await repository.describe();
+    assert.ok('preview' in coldStatus);
+    assert.deepEqual(coldStatus.preview, { files: 2, imports: 1, language: 'TypeScript', columns: 2, arcs: [[0, 1, 1]] });
     await repository.ensure(signal());
+    const warmStatus = await repository.describe();
+    assert.ok('preview' in warmStatus);
+    assert.deepEqual(warmStatus.preview, coldStatus.preview);
     const lease = repository.acquire()!;
     assert.ok(lease);
     assert.deepEqual((await lease.index.refresh()).files, original.files);
@@ -164,4 +171,15 @@ test('corrupt persisted source chunks are rejected before they can be served', a
     const chunk = [...db.rows.values()].find(row => row.namespace === 'repository-source-chunks')!;
     chunk.value.data = Buffer.from('incorrect data').toString('base64');
     await assert.rejects(store.restore(key, cold), /checksum/);
+});
+
+test('repository previews bound the diagram and omit paths and source data', () => {
+    const paths = Array.from({ length: 60 }, (_, i) => 'private-name-' + i + '.ts');
+    const preview = repositoryPreview(paths.map(path => ({ path, dependencies: paths.filter(other => other !== path) })));
+    assert.equal(preview.files, 60);
+    assert.equal(preview.imports, 60 * 59);
+    assert.equal(preview.arcs.length, 40);
+    assert.equal(preview.columns, 28);
+    assert.ok(!JSON.stringify(preview).includes('private-name'));
+    assert.deepEqual(repositoryPreview([]).arcs, []);
 });

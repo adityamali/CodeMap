@@ -7,11 +7,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { ContextIndex, parserVersion, storedSnapshot } from '../context/ContextIndex';
 import { digest, storageDirectory } from '../context/Store';
+import { repositoryPreview, previewSchema } from './RepositoryPreview';
 import { Records } from './Records';
 
 const compress = promisify(gzip), decompress = promisify(gunzip);
 const chunkSize = 512 * 1024, maxCompressed = 48 * 1024 * 1024, maxDecoded = 192 * 1024 * 1024;
-const manifestSchema = z.object({ version: z.literal(1), revision: z.string().regex(/^[a-f0-9]{40}$/),
+const manifestSchema = z.object({ preview: previewSchema.optional(), version: z.literal(1), revision: z.string().regex(/^[a-f0-9]{40}$/),
     indexRevision: z.string().regex(/^[a-f0-9]{16}$/), parserVersion: z.number().int(), generation: z.string().uuid(),
     chunks: z.number().int().min(1).max(96), hash: z.string().regex(/^[a-f0-9]{64}$/), savedAt: z.number(), checkedAt: z.number() });
 type Manifest = z.infer<typeof manifestSchema>;
@@ -88,7 +89,7 @@ export class RepositorySnapshots {
         if (encoded.length > maxDecoded) { throw new Error('Snapshot exceeds decoded size limit'); }
         const packed = await compress(encoded);
         if (packed.length > maxCompressed) { throw new Error('Snapshot exceeds compressed size limit'); }
-        const manifest: Manifest = { version: 1, revision, indexRevision: snapshot.revision, parserVersion, generation: randomUUID(),
+        const manifest: Manifest = { preview: repositoryPreview(snapshot.files), version: 1, revision, indexRevision: snapshot.revision, parserVersion, generation: randomUUID(),
             chunks: Math.ceil(packed.length / chunkSize), hash: digest(packed.toString('base64')), savedAt: Date.now(), checkedAt };
         const prefix = key + ':' + manifest.generation + ':';
         let published = false;

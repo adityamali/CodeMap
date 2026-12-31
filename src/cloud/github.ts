@@ -9,6 +9,7 @@ import { extract } from 'tar';
 import { z } from 'zod';
 import { ContextIndex, parserVersion } from '../context/ContextIndex';
 import { isMissing, storageDirectory } from '../context/Store';
+import { repositoryPreview } from './RepositoryPreview';
 import { repositoryKey, type RepositorySnapshots } from './RepositorySnapshots';
 
 export const repositoryName = z.string().regex(/^[a-zA-Z0-9-]{1,39}\/[-a-zA-Z0-9_.]{1,100}$/).refine(value => !/\/\.{1,2}$/.test(value));
@@ -24,10 +25,10 @@ const tokenSchema = z.object({ token: z.string().min(1) });
 const repoSchema = z.object({ id: z.number(), default_branch: z.string().min(1) });
 const commitSchema = z.object({ sha });
 const accessibleRepos = z.object({ total_count: z.number().int().nonnegative().optional(), repositories: z.array(z.object({
-    id: z.number().int().positive().safe(), full_name: repositoryName, private: z.boolean().optional(),
+    id: z.number().int().positive().safe(), full_name: repositoryName, private: z.boolean().optional(), pushed_at: z.string().nullish(),
     permissions: z.object({ pull: z.boolean(), admin: z.boolean().optional() }) })) });
 const installations = z.object({ total_count: z.number().int().nonnegative(), installations: z.array(z.object({ id: z.number().int().positive().safe(),
-    account: z.object({ login: z.string() }).nullable(), suspended_at: z.string().nullable().optional() })) });
+    account: z.object({ login: z.string(), type: z.string().optional() }).nullable(), suspended_at: z.string().nullable().optional() })) });
 const api = 'https://api.github.com';
 const mib = 1024 * 1024;
 
@@ -110,13 +111,13 @@ export class GitHubApp {
         check(response);
         const data = installations.parse(await response.json());
         return { installations: data.installations.flatMap(item => item.account && !item.suspended_at ?
-            [{ id: item.id, account: item.account.login }] : []), next: data.total_count > page * 100 ? page + 1 : undefined };
+            [{ id: item.id, account: item.account.login, type: item.account.type }] : []), next: data.total_count > page * 100 ? page + 1 : undefined };
     }
 
     async repositories(installationId: number, token: string, page: number) {
         const data = await this.repositoryPage(installationId, token, page, AbortSignal.timeout(10_000));
         return { repositories: data.repositories.flatMap(repo => repo.permissions.pull ?
-            [{ id: repo.id, name: repo.full_name, private: repo.private }] : []),
+            [{ id: repo.id, name: repo.full_name, private: repo.private, pushedAt: repo.pushed_at }] : []),
             next: (data.total_count === undefined ? data.repositories.length === 100 : data.total_count > page * 100) ? page + 1 : undefined };
     }
 
@@ -183,7 +184,7 @@ export class GitHubApp {
     }
 }
 
-interface Checkout { revision: string; graphRevision: string; format: number; index: ContextIndex; readers: number }
+interface Checkout { preview: ReturnType<typeof repositoryPreview>; revision: string; graphRevision: string; format: number; index: ContextIndex; readers: number }
 
 export class GitHubRepository {
     private current?: Checkout;
@@ -218,16 +219,18 @@ export class GitHubRepository {
     status() { return { state: this.queued ? 'queued' : this.state, failure: this.failure, repository: this.repo.repository,
         revision: this.current?.revision, checkedAt: this.checkedAt, persisted: this.durable }; }
     async describe() {
-        if (this.current || !this.snapshots || this.state === 'disconnected') { return this.status(); }
+        if (this.current) { return { ...this.status(), preview: this.current.preview }; }
+        if (!this.snapshots || this.state === 'disconnected') { return this.status(); }
         const head = await this.snapshots.head(repositoryKey(this.repo));
-        return head ? { ...this.status(), state: this.queued || head.requestedAt ? 'queued' : 'ready', revision: head.current.revision,
+        return head ? { ...this.status(), preview: head.current.preview, state: this.queued || head.requestedAt ? 'queued' : 'ready', revision: head.current.revision,
             checkedAt: new Date(head.current.checkedAt).toISOString(), persisted: true } : this.status();
     }
 
     private async loadSnapshot(indexRevision?: string) {
         const saved = await this.snapshots?.restore(repositoryKey(this.repo), this.stateRoot, indexRevision);
         if (!saved) { return; }
-        const checkout: Checkout = { revision: saved.revision, graphRevision: (await saved.index.refresh()).revision,
+        const snapshot = await saved.index.refresh();
+        const checkout: Checkout = { revision: saved.revision, graphRevision: snapshot.revision, preview: repositoryPreview(snapshot.files),
             format: saved.parserVersion, index: saved.index, readers: 0 };
         this.versions.set(checkout.graphRevision, checkout);
         if (!indexRevision) {
@@ -314,7 +317,7 @@ export class GitHubRepository {
                 }
                 const index = new ContextIndex(target, this.stateRoot, true, true);
                 const snapshot = await index.refresh();
-                next = { revision, graphRevision: snapshot.revision, format: parserVersion, index, readers: 0 };
+                next = { revision, graphRevision: snapshot.revision, preview: repositoryPreview(snapshot.files), format: parserVersion, index, readers: 0 };
                 this.versions.set(snapshot.revision, next);
             }
             this.current = next;
