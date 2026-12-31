@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#101114">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/svg+xml" href="/codemap-mark.svg">
   <title>CodeMap · Graph workspace</title>
   <link rel="stylesheet" href="/workbench.css">
   <link rel="stylesheet" href="/mobile.css">
@@ -46,13 +47,13 @@
   </defs></svg>
   <header class="mobile-head">
     <button id="menu-open" class="quiet" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg aria-hidden="true" class="icon"><use href="#i-panel"/></svg></button>
-    <div class="mobile-heading"><strong>CodeMap</strong><span id="mobile-title"></span></div>
+    <div class="mobile-heading"><strong><img src="/codemap.svg" alt="CodeMap" width="79" height="15"></strong><span id="mobile-title"></span></div>
     <button class="primary" id="mobile-connect" aria-label="Connect a repository"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Connect</button>
   </header>
   <button id="nav-shade" aria-label="Dismiss navigation" tabindex="-1"></button>
   <nav id="sidebar" aria-label="Main navigation">
     <div class="side-head">
-    <a class="brand" href="/" aria-label="CodeMap home"><svg class="logo" aria-hidden="true" viewBox="0 0 36 36" fill="currentColor"><path d="M2 9 12 3v24L2 33zm13-6 9 5v25l-9-6zm12 5 8-5v24l-8 6z"/></svg><span>CodeMap</span></a>
+    <a class="brand" href="/" aria-label="CodeMap home"><img src="/codemap.svg" alt="CodeMap" width="134" height="26"></a>
       <button id="toggle-nav" aria-label="Collapse sidebar" title="Collapse sidebar" aria-expanded="true"><svg aria-hidden="true" class="icon"><use href="#i-panel"/></svg></button>
     </div>
     <button class="primary" id="connect" title="Connect workspace" aria-labelledby="connect-label" type="button"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg><span id="connect-label">Connect workspace</span></button>
@@ -263,7 +264,7 @@
           </form>
           <div id="graph-feedback">
             <span id="graph-summary" role="status"></span>
-<div class="graph-assistance">          <details id="graph-help"><summary title="Map help" aria-label="Map help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help</span></summary><p id="graph-instructions">Select a file, then Open code. Solid teal arrows point to imports. Dashed violet arrows come from importers. Nearby files have stronger structural connections: direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate; shared connections affect placement without adding import arrows. These are static relationships, not runtime calls. Drag to pan, scroll or pinch to zoom. Use ← → to select files, Enter to open code, F to center the selection and 0 to fit. Browse files offers the same selection as a list.</p></details><button type="button" id="browse-graph" class="quiet" title="Browse files" aria-label="Browse files"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Browse files</span></button></div>
+<div class="graph-assistance">          <details id="graph-help"><summary title="Map help" aria-label="Map help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help</span></summary><p id="graph-instructions">Select a file, then Open code. Solid green arrows point to imports. Dashed silver arrows come from importers. Nearby files have stronger structural connections: direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate; shared connections affect placement without adding import arrows. These are static relationships, not runtime calls. Drag to pan, scroll or pinch to zoom. Use ← → to select files, Enter to open code, F to center the selection and 0 to fit. Browse files offers the same selection as a list.</p></details><button type="button" id="browse-graph" class="quiet" title="Browse files" aria-label="Browse files"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Browse files</span></button></div>
           </div>
           <div id="graph-matches" hidden><span id="graph-match-count" role="status"></span><button id="match-previous" class="quiet" aria-label="Previous matching file">←</button><button id="match-next" class="quiet" aria-label="Next matching file">→</button><button id="mobile-match-clear" class="quiet" type="button" aria-label="Clear map search">×</button></div>
           </div><div id="network-stage"><canvas title="Nearby files have stronger structural connections through direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate." aria-describedby="graph-instructions graph-summary" id="network-canvas" tabindex="0" aria-label="Repository network. Drag nodes, pan the background or scroll to zoom. Use left and right arrows to navigate files."></canvas>
@@ -416,7 +417,7 @@
   <dialog id="coverage-details" aria-labelledby="coverage-title">
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="coverage-title">Index coverage</h2><form method="dialog"><button class="quiet">Close</button></form></div>
-      <p id="coverage-summary"></p>
+      <div id="coverage-summary"></div>
       <p>Ignored paths and symlinks are excluded. Files over 512 KiB are skipped. Unresolved imports can include external libraries.</p>
       <h3>Unsupported source files</h3>
       <p>Recognized source filenames only. Contents are excluded from the index and graph.</p>

@@ -20,6 +20,13 @@ export type MemoryRecord = z.infer<typeof memorySchema>;
 type MemoryInput = z.input<typeof memoryInputSchema>;
 class MemoryConflict extends Error {}
 
+export function captureId(entry: Pick<MemoryRecord, 'kind' | 'title' | 'body' | 'sources'>) {
+    // Stable across sessions and retries. UUID version 8 carries the content fingerprint.
+    const citations = entry.sources.map(source => JSON.stringify(source)).sort();
+    const hash = digest(JSON.stringify([entry.kind, entry.title, entry.body, citations]));
+    return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
 export class Memory {
     constructor(private root: string, private policy?: { shared?: import('./SharedState').SharedState; principal?: string; canWrite: () => boolean }) {}
 
@@ -90,10 +97,15 @@ export class Memory {
         z.array(z.string().max(1000)).parse(queries);
         z.number().int().nonnegative().parse(offset);
         const words = queries.map(queryTerms);
+        const browse = queries.every(query => !query.trim());
         const ranked: Array<Array<{ record: MemoryRecord; score: number }>> = queries.map(() => []);
         for await (const record of this.records()) {
             const freshness = this.freshness(record, snapshot);
             if (freshness === 'unavailable' || (!includeStale && freshness === 'stale')) { continue; }
+            if (browse) {
+                for (const matches of ranked) { matches.push({ record, score: 0 }); }
+                continue;
+            }
             const title = new Set(terms(record.title));
             const text = new Set(terms(`${record.body} ${record.sources.map(source => source.path).join(' ')}`));
             words.forEach((queryWords, index) => {
@@ -128,10 +140,7 @@ export class Memory {
         const prepared = captureSchema.parse(entries).map(entry => this.withSourceHashes(entry, snapshot));
         const saved = [];
         for (const entry of prepared) {
-            // Stable across sessions and retries. UUID version 8 carries the content fingerprint.
-            const citations = entry.sources.map(source => JSON.stringify(source)).sort();
-            const hash = digest(JSON.stringify([entry.kind, entry.title, entry.body, citations]));
-            const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+            const id = captureId(entry);
             let existing = await this.readRecord(id);
             if (!existing) {
                 const record: MemoryRecord = { ...entry, version: 1, id, revision: 1, author: agent, updated: Date.now(), deleted: false };

@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { importChatHistory, scanChatHistory } from '../ChatHistory';
+import { importChatHistory, savedChatBatches, scanChatHistory } from '../ChatHistory';
 import { ContextIndex } from '../ContextIndex';
 import { ContextService } from '../ContextService';
 
@@ -52,6 +52,10 @@ test('bulk chat import scopes to the selected project and reuses only visible co
     const service = new ContextService(new ContextIndex(root));
     assert.equal((await importChatHistory(service, history)).saved, 2);
     assert.equal((await importChatHistory(service, history)).existing, 2);
+    await jsonl(path.join(homes.codex, 'archived_sessions/new.jsonl'), [
+        codex('session_meta', { cwd: root }), finish('The latest decision must remain local until reviewed.')
+    ]);
+    assert.deepEqual(await savedChatBatches(service), history.batches);
     const context = await service.context('export retention worker stalled');
     assert.match(context, /seven days/);
     assert.match(context, /retry queue/);

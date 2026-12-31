@@ -126,7 +126,10 @@ export class NetGarageAuth {
         }
         if (pathname === '/auth/login') {
             if (await this.binding(request)) { return this.redirect(response, this.returnPath(query.get('returnTo'))); }
-            return loginPage(response, query.get('returnTo'));
+            const target = new URL(this.returnPath(query.get('returnTo')), this.origin);
+            const failed = target.searchParams.get('auth') === 'error' || query.get('error') === '1';
+            target.searchParams.delete('auth');
+            return loginPage(response, target.search ? '/' + target.search : '/?view=dashboard', failed, this.issuer === defaultIssuer);
         }
         if (pathname === '/auth/session') { return reply(response, 200, { enabled: true, user: await this.user(request) }); }
         if (pathname === '/auth/sign-out') {
@@ -178,7 +181,11 @@ export class NetGarageAuth {
                 const previous = cookieValue(request, this.sessionCookie); if (previous) { await this.sessions.delete(previous); }
                 await this.sessions.set(id, { user, generation: member?.generation, expires: Date.now() + sessionSeconds * 1000 });
                 return this.redirect(response, flow.returnTo, [clear, this.cookie(this.sessionCookie, id, sessionSeconds)]);
-            } catch { return this.redirect(response, '/?auth=error', [clear]); }
+            } catch {
+                const retry = flow.returnTo === '/?view=dashboard' ? '/?auth=error' :
+                    '/auth/login?error=1&returnTo=' + encodeURIComponent(flow.returnTo);
+                return this.redirect(response, retry, [clear]);
+            }
         } catch { return reply(response, 503, { error: 'Sign in is temporarily unavailable. Please try again.' }); }
         finally { this.active--; }
     }

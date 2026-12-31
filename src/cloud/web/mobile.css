@@ -15,22 +15,22 @@
   body.keyboard-open { --mobile-tabs: 0px; }
   .mobile-head { height: var(--mobile-header); padding: env(safe-area-inset-top) 12px 0; gap: 8px; }
   .mobile-heading { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .mobile-heading strong { font-size: 10px; font-weight: 500; color: var(--muted); letter-spacing: .06em; }
-  #mobile-title { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; }
-  #menu-open, #mobile-connect { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 12px; border-color: transparent; background: transparent; color: #c7cbd4; }
+  .mobile-heading strong img { display: block; }
+  #mobile-title { margin: 0; color: var(--ink); font-size: 16px; font-weight:500; }
+  #menu-open, #mobile-connect { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 12px; border-color: transparent; background: transparent; color: #cdcdcd; }
   #mobile-connect { font-size: 0; }
   #mobile-connect .icon { width: 20px; height: 20px; }
   .workspace, #account, .web-home { height: calc(var(--app-height, 100dvh) - var(--mobile-header) - var(--mobile-tabs)); min-height: 0; overflow: hidden; }
   #account, .web-home { overflow-y: auto; overscroll-behavior: contain; }
   .panes { inset: auto 0 var(--keyboard-inset, 0px); height: var(--mobile-tabs); padding: 4px 10px calc(4px + env(safe-area-inset-bottom)); background: var(--base); }
   .panes button, #mobile-projects { display: flex; padding: 4px 8px; min-height: 48px; gap: 4px; color: var(--muted); background: transparent; border: 0; }
-  .panes button[aria-pressed=true] { color: var(--ink); background: #27292f; }
+  .panes button[aria-pressed=true] { color: var(--ink); background: #242424; }
   .panes button[aria-pressed=true] .icon { color: var(--accent); }
   .panes .icon { width: 22px; height: 22px; }
   .keyboard-open .panes { display: none; }
   .files, .inspector, .diagram { min-height: 0; overscroll-behavior: contain; }
   .diagram-header { display: grid; grid-template-columns: minmax(0,1fr) auto; min-height: 64px; padding: 6px 12px; gap: 0 8px; }
-  #mobile-graph-view { grid-area: 1 / 1; width: min(190px,100%); margin: 0; min-height: 34px; padding: 4px 0; border: 0; background: transparent; font-size: 15px; font-weight: 600; }
+  #mobile-graph-view { grid-area: 1 / 1; width: min(190px,100%); margin: 0; min-height: 34px; padding: 4px 0; border: 0; background: transparent; font-size: 15px; font-weight:500; }
   #mobile-map-summary { display: block; grid-area: 2 / 1; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
   #mobile-map-summary #graph-summary { max-width: none; display: block; }
   .mobile-map-actions { display: flex; grid-area: 1 / 2 / span 2; gap: 4px; align-items: center; }
@@ -68,7 +68,7 @@
   .file-list { padding-inline: 8px; }
   .folder-tree .file-row { min-height: 46px; padding-block: 10px; gap: 10px; }
   .file-row .file-label strong { font-size: 14px; }
-  .folder-tree .directory-name { font-size: 14px; font-weight: 550; }
+  .folder-tree .directory-name { font-size: 14px; font-weight:500; }
   .files-footer { padding: 10px 14px; font-size: 11px; }
   .file-scroll { flex: 1; overscroll-behavior: contain; }
   .inspector-head { min-height: 48px; padding-inline: 8px; flex: none; }
@@ -94,7 +94,7 @@
   dialog:not(#account) { position: fixed; inset: auto 0 var(--keyboard-inset, 0px); width: 100%; max-width: none; max-height: calc(var(--app-height,100dvh) - 16px); margin: 0; border: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--base); overflow: auto; overscroll-behavior: contain; }
   dialog .dialog-inner { padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
   dialog .dialog-head { margin-bottom: 16px; padding-bottom: 12px; }
-  dialog .dialog-head h2 { font-size: 19px; font-weight: 600; }
+  dialog .dialog-head h2 { font-size: 19px; font-weight:500; }
   dialog .dialog-head button { min-height: 44px; min-width: 44px; }
   dialog input, dialog select, #connect-form input { min-height: 46px; font-size: 16px; }
   dialog label { font-size: 13px; line-height: 1.6; }
@@ -119,7 +119,7 @@
   #graph-file-list { display: grid; gap: 0; max-height: min(48dvh,380px); overflow: auto; margin-block: 12px; border-top: 1px solid var(--border); }
   .graph-picker-row { display: grid; gap: 4px; width: 100%; min-height: 56px; padding: 12px 4px; text-align: left; color: var(--ink); border: 0; border-bottom: 1px solid var(--border); background: transparent; font: 13px/1.5 var(--code); overflow-wrap: anywhere; }
   .graph-picker-row small { color: var(--muted); font: 11px/1.5 system-ui; }
-  .graph-picker-row[aria-current=true] { background: #27292f; }
+  .graph-picker-row[aria-current=true] { background: #242424; }
   .home-panel, .account-shell { width: 100%; padding: 20px 16px; }
   #home-title, #account-heading { font-size: 26px; }
   .home-actions > :is(a,button) { min-height: 46px; }
@@ -132,7 +132,7 @@
 @media (max-width:730px) {
   .panes button { transition: none; }
   .panes button[aria-pressed=false] { background: transparent; }
-  .panes #mobile-projects[aria-pressed=true] { background: #27292f; }
+  .panes #mobile-projects[aria-pressed=true] { background: #242424; }
   #mobile-search-slot #graph-search > button:not([type]) { display: none; }
   #mobile-search-slot #reset-network { grid-column: 1 / -1; }
 }
@@ -170,8 +170,8 @@
   dialog:not(#account) { border-radius:26px 26px 0 0; }
   #sidebar { inset:0 auto var(--keyboard-inset,0px) 0; width:min(320px,88vw); max-height:none; border:0; border-right:1px solid var(--divider); border-radius:0; padding-top:env(safe-area-inset-top); }
   .menu-open #nav-shade { background:#17283c35; }
-  .menu-open #sidebar { background-color:#181a20ea; background-image:var(--sidebar-light); }
-  .mobile-heading strong { color:var(--muted); font-size:11px; }
+  .menu-open #sidebar { background:var(--paper); }
+  .mobile-heading strong img { display: block; }
   .mobile-head #menu-open:hover, .mobile-head #mobile-connect:hover { background:var(--accent-bg); color:var(--accent); }
   .account-shell .setting { padding:12px; font-size:13px; }
   .account-shell .setting select { max-width:100%; }
@@ -195,5 +195,5 @@
   #file-path { grid-column:2; }
   #mobile-graph-view { color:var(--ink); }
   .diagram-header { padding:6px 16px; }
-  .graph-controls { margin:4px auto; background:#27292f; padding:2px; }
+  .graph-controls { margin:4px auto; background:#242424; padding:2px; }
 }

@@ -12,6 +12,9 @@ import { findImportPath, maxImportHops } from '../context/ImportPath';
 const assets = new Map([
     ['/index.html', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
     ['/', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
+    ['/codemap.svg', { file: 'codemap.svg', mime: 'image/svg+xml' }],
+    ['/codemap-mark.svg', { file: 'codemap-mark.svg', mime: 'image/svg+xml' }],
+    ['/landing.css', { file: 'landing.css', mime: 'text/css; charset=utf-8' }],
     ['/mobile.css', { file: 'mobile.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.css', { file: 'workbench.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.js', { file: 'workbench.js', mime: 'text/javascript; charset=utf-8' }]
@@ -40,7 +43,7 @@ export async function serveWorkbenchAsset(url: string, directory: string, respon
     response.setHeader('Content-Type', asset.mime);
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
-    response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    response.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     const acceptsGzip = request?.headers['accept-encoding']?.split(',').some(encoding => {
         const [name, ...parameters] = encoding.trim().split(';');
         const quality = parameters.find(parameter => parameter.trim().startsWith('q='));

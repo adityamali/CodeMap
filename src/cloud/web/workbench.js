@@ -56,7 +56,7 @@ async function requestJson(path, query = {}, options = {}) {
 
 async function load(active, resource, query) {
     const headers = active.token ? { Authorization: `Bearer ${active.token}` } : {};
-    if (active === project && currentMap?.revision && resource !== 'status') {
+    if (active === project && currentMap?.revision && resource !== 'status' && resource !== 'memory') {
         query = { ...query, revision: currentMap.revision };
     }
     try { return await requestJson(`/workspaces/${active.id}/${resource}`, query, { headers }); }
@@ -248,15 +248,19 @@ function updateMap(map, append) {
     footer.textContent = map.total + ' indexed · ' + map.edges + ' imports';
     if (map.coverage) {
         const { unsupported, oversized, unresolved } = map.coverage;
-        footer.append(create('div', '', unsupported + ' unsupported · ' + oversized + ' oversized · ' + (map.skipped - oversized) + ' other skipped'),
-            create('div', '', map.importCoverage ? map.importCoverage.unresolvedInternal + ' unresolved relative imports · ' +
-                map.importCoverage.externalBuiltins + ' Node built-ins · ' + map.importCoverage.unclassified + ' unclassified imports' :
-                unresolved + ' unresolved imports (incl. external)'));
         const details = create('button', 'quiet', 'Index coverage');
         if (map.unsupportedSources) { project.unsupportedSources = map.unsupportedSources; }
         details.onclick = () => {
-            byId('coverage-summary').textContent = map.total + ' indexed · ' + unsupported + ' unsupported · ' +
-                map.skipped + ' skipped · ' + unresolved + ' unresolved imports';
+            const coverage = byId('coverage-summary');
+            coverage.replaceChildren(
+                create('p', '', map.total + ' indexed · ' + unsupported + ' unsupported · ' + oversized + ' oversized · ' +
+                    (map.skipped - oversized) + ' other skipped'),
+                create('p', '', map.importCoverage ? map.importCoverage.unresolvedInternal + ' unresolved relative imports · ' +
+                    map.importCoverage.externalBuiltins + ' Node built-ins · ' + map.importCoverage.unclassified + ' unclassified imports' :
+                    unresolved + ' unresolved imports (including external)')
+            );
+            if (map.checkedAt) { coverage.append(create('p', '', 'Index checked ' + new Date(map.checkedAt).toLocaleString())); }
+            if (map.revision) { coverage.append(create('p', '', 'Revision ' + map.revision)); }
             const list = byId('unsupported-list');
             list.replaceChildren();
             const paths = project.unsupportedSources ?? [];
@@ -264,13 +268,13 @@ function updateMap(map, append) {
             if (!paths.length) { list.append(create('li', '', 'No additional source filenames to display.')); }
             byId('coverage-details').showModal();
         };
-        footer.append(details);
-        if (map.checkedAt) { footer.append(create('div', '', 'Index checked ' + new Date(map.checkedAt).toLocaleTimeString())); }
-        if (map.revision) { footer.append(create('div', '', 'Revision ' + map.revision)); }
+        const actions = create('div', 'coverage-actions');
+        actions.append(details);
+        footer.append(actions);
         if (project) {
             const setup = create('button', 'quiet', 'Services and setup');
             setup.onclick = () => { accountPage('pilot'); recordRoute('pilot'); };
-            footer.append(setup);
+            actions.append(setup);
         }
     }
     const filtering = !!(byId('filter').value.trim() || current);
@@ -789,6 +793,13 @@ let leavingAccount = false;
 function leaveAccount() {
     if (leavingAccount) { return; }
     leavingAccount = true;
+    githubView++;
+    for (const dialog of document.querySelectorAll('dialog[open]')) { dialog.close(); }
+    const message = create('p', '', 'Signed out. Returning to CodeMap…');
+    message.setAttribute('role', 'status');
+    message.id = 'signed-out-message';
+    document.body.classList.add('signed-out');
+    document.body.append(message);
     location.replace('/?view=dashboard');
 }
 if (logoutChannel) { logoutChannel.onmessage = event => { if (event.data === 'signed-out') { leaveAccount(); } }; }
@@ -1054,10 +1065,11 @@ async function githubError(error) {
 async function loadGitHub(message = '', initialize = false) {
     const view = ++githubView;
     try {
-        appSession = await requestJson('/auth/session');
+        const accountSession = await requestJson('/auth/session');
         if (view !== githubView) { return; }
         const session = await github('session');
         if (view !== githubView) { return; }
+        appSession = accountSession;
         githubConnectedLogin = session.connectedLogin || session.login;
         githubNeedsReconnect = !!session.needsReconnect;
         if (!session.enabled) {
@@ -1311,15 +1323,16 @@ byId('agent-check').addEventListener('click', async () => {
 byId('web-agent-create').addEventListener('click', async event => {
     const id = agentWorkspace;
     const button = event.currentTarget;
+    const write = byId('agent-write').checked;
     button.disabled = true;
     try {
         const data = await github('agent-create', { workspace: id, name: byId('agent-name').value.trim() || 'My agent',
-            scope: byId('agent-write').checked ? 'memory-write' : 'read' }, { method: 'POST' });
+            scope: write ? 'memory-write' : 'read' }, { method: 'POST' });
         if (id !== agentWorkspace || !byId('web-agent-dialog').open) { return; }
         byId('web-agent-token').value = data.credential;
         byId('web-agent-url').value = data.endpoint;
         byId('web-agent-result').hidden = false;
-        byId('web-agent-prompt').value = agentSetupPrompt(data.endpoint, data.credential, byId('web-agent-repo').textContent, byId('agent-write').checked);
+        byId('web-agent-prompt').value = agentSetupPrompt(data.endpoint, data.credential, byId('web-agent-repo').textContent, write);
         byId('web-agent-message').textContent = data.persistent ?
             'Paste the setup prompt into a trusted agent. This connection survives logout and deployments. GitHub access renews automatically. Use Revoke to end access.' :
             'This deployment uses session connections. Sign in with a CodeMap account to create a persistent connection.';
@@ -1425,23 +1438,41 @@ async function loadMemory(offset = 0) {
     const status = byId('agent-memory-status');
     memoryMore.hidden = true;
     if (!offset) { memoryNotes.replaceChildren(); }
+    memoryNotes.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading project notes…';
     try {
         const result = await load(active, 'memory', { query: memoryQuery, offset });
         if (!memoryDialog.open || request !== memoryRequest || active !== project) { return; }
         for (const note of result.notes) {
             const article = create('article', 'agent-note');
-            article.append(create('h3', '', note.title), create('p', 'agent-note-meta',
-                `${note.kind.replaceAll('-', ' ')} · ${note.author} · ${note.freshness} · ${new Date(note.updated).toLocaleDateString()}`),
-            create('p', 'agent-note-body', note.body));
-            if (note.sources.length) {
-                const sources = create('ul', 'agent-note-sources');
-                sources.append(...note.sources.map(source => create('li', '', `${source.path}:${source.start}–${source.end}`)));
-                article.append(sources);
+            const freshness = { current: 'Source current', stale: 'Source changed', uncited: 'Uncited' };
+            const meta = create('div', 'agent-note-meta');
+            meta.append(create('strong', '', note.kind.replaceAll('-', ' ')), create('span', '', note.author),
+                create('span', 'note-' + note.freshness, freshness[note.freshness]),
+                create('time', '', new Date(note.updated).toLocaleDateString()));
+            article.append(meta, create('h3', '', note.title));
+            if (note.title !== note.body) { article.append(create('p', 'agent-note-body', note.body)); }
+            for (const source of note.sources) {
+                if (result.revision !== currentMap.revision || note.freshness === 'stale') {
+                    article.append(create('p', '', `${source.path}:${source.start}–${source.end} · Check the latest revision`));
+                    continue;
+                }
+                const link = create('button', 'quiet note-source', `${source.path}:${source.start}–${source.end}`);
+                link.onclick = () => {
+                    memoryDialog.close();
+                    closePage();
+                    setExpanded(false);
+                    setPane('inspector');
+                    inspect(byId('code-tab'));
+                    void choose(source.path, source.start);
+                };
+                article.append(link);
             }
             memoryNotes.append(article);
         }
-        status.textContent = memoryNotes.childElementCount ? '' : 'No shared notes match this search.';
+        const count = memoryNotes.childElementCount;
+        status.textContent = count ? `${count} shared ${count === 1 ? 'note' : 'notes'} shown` :
+            memoryQuery ? 'No shared notes match this search.' : 'No shared notes yet. Connect an agent with memory write access to save the first note.';
         memoryNext = result.next;
         memoryMore.hidden = memoryNext === undefined;
     } catch (error) {
@@ -1449,6 +1480,8 @@ async function loadMemory(offset = 0) {
             status.textContent = error.message;
             memoryMore.hidden = !offset;
         }
+    } finally {
+        if (request === memoryRequest) { memoryNotes.setAttribute('aria-busy', 'false'); }
     }
 }
 
@@ -1456,6 +1489,7 @@ byId('agent-memory-open').onclick = () => {
     if (document.body.classList.contains('menu-open')) { drawer(false); }
     byId('agent-memory-query').value = memoryQuery = '';
     memoryDialog.showModal();
+    byId('agent-memory-query').focus();
     void loadMemory();
 };
 byId('agent-memory-close').onclick = () => memoryDialog.close();

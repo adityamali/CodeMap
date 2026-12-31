@@ -53,7 +53,9 @@ for (const mobile of [false, true]) {
                     requestInit: { headers: { Authorization: `Bearer ${checkoutToken}` } }
                 }));
                 const result = await client.callTool({ name: 'codemap_context', arguments: { agent: 'Claude Code chat history', capture: [
-                    { kind: 'decision', title: 'Receipt retention', body: 'Keep receipts for seven days.' }
+                    { kind: 'decision', title: 'Receipt retention', body: 'Keep receipts for seven days.' },
+                    { kind: 'finding', title: 'Pricing rules', body: 'Pricing applies before checkout.',
+                        sources: [{ path: 'app/pricing.py', start: 1, end: 1 }] }
                 ] } });
                 expect(result.isError).toBeUndefined();
             } finally { await client.close(); }
@@ -62,10 +64,15 @@ for (const mobile of [false, true]) {
             await page.getByRole('button', { name: 'Agent memory', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Agent memory' });
             await expect(dialog.getByText('Keep receipts for seven days.')).toBeVisible();
-            await expect(dialog.getByText(/Claude Code chat history · uncited/)).toBeVisible();
+            await expect(dialog.getByText('Uncited', { exact: true })).toBeVisible();
             await dialog.getByRole('searchbox').fill('unused keyword');
             await dialog.getByRole('button', { name: 'Search', exact: true }).click();
             await expect(dialog.getByText('No shared notes match this search.')).toBeVisible();
+            await dialog.getByRole('searchbox').fill('pricing');
+            await dialog.getByRole('searchbox').press('Enter');
+            await dialog.getByRole('button', { name: 'app/pricing.py:1–1' }).click();
+            await expect(dialog).toBeHidden();
+            await expect(page.locator('#file-name')).toHaveText('pricing.py');
         });
         test('old sample links open the dashboard without a workspace', async ({ page }) => {
             await page.goto(base + '/?view=sample&graph=dependencies&file=app%2Fcheckout.py');
@@ -771,13 +778,29 @@ test('signed-out visitors see only the account entry page on desktop and phone',
             CODEMAP_PUBLIC_ORIGIN: origin, NETGARAGE_AUTH_CLIENT_ID: 'test-client',
             NETGARAGE_AUTH_CLIENT_SECRET: 'test-secret', CODEMAP_CONNECTIONS_KEY: 'a'.repeat(64) },
             { assetsDir: path.resolve('dist/cloud-web') });
-        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 912, height: 768 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
             await page.setViewportSize(viewport);
             await page.goto(origin + '/?workspace=local');
             await expect(page).toHaveURL(/\/auth\/login\?/);
             await expect(page.getByRole('heading', { name: 'Your code, connected.' })).toBeVisible();
+            const logo = page.locator('nav .brand img');
+            await expect(logo).toHaveAccessibleName('CodeMap');
+            await expect.poll(() => logo.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+            const href = await page.locator('link[rel="icon"]').getAttribute('href');
+            const favicon = await page.request.get(origin + href);
+            expect(favicon.headers()['content-type']).toContain('image/svg+xml');
             const signin = page.getByRole('link', { name: 'Sign in or create an account' });
             await expect(signin).toHaveAttribute('href', /\/auth\/sign-in\?returnTo=/);
+            await expect(page.locator('body')).toHaveCSS('color', 'rgb(250, 250, 250)');
+            await expect(signin).toHaveAccessibleName(/Continue with NetGarage/);
+            expect(await page.locator('.graph code').evaluateAll(nodes => nodes.every(node => {
+                const box = node.getBoundingClientRect();
+                return box.left >= 0 && box.right <= innerWidth && box.height < 48;
+            }))).toBe(true);
+            await page.locator('label[for=impact]').click();
+            await expect(page.getByRole('heading', { name: 'Trace a change' })).toBeVisible();
+            await page.locator('label[for=memory]').click();
+            await expect(page.getByRole('heading', { name: 'Pick up a decision' })).toBeVisible();
             await expect(page.locator('#workspace')).toHaveCount(0);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             expect((await page.request.get(origin + '/workbench.js')).status()).toBe(401);

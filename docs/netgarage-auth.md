@@ -7,3 +7,5 @@ Set `CODEMAP_PUBLIC_ORIGIN`, `CODEMAP_REQUIRE_AUTH=1`, `NETGARAGE_AUTH_CLIENT_ID
 Account sign-in and GitHub repository authorization are separate steps. See the [cloud guide](cloud.md) for GitHub App configuration.
 
 When upgrading an identity provider, verify that the registered callback and approved identity scopes still match your deployment. Test sign-in and sign-out before enabling access.
+
+Signed-out visitors can explore the sample repository. CodeMap preserves workspace links through sign-in and offers a retry if the provider exchange fails.

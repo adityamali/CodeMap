@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import * as path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { z } from 'zod';
-import type { memoryInputSchema } from './Memory';
+import { captureId, type memoryInputSchema } from './Memory';
 import type { ContextService } from './ContextService';
 
 type Note = z.input<typeof memoryInputSchema>;
@@ -164,8 +164,7 @@ export async function scanChatHistory(root: string, homes = {
     return { batches, stats };
 }
 
-export async function importChatHistory(service: ContextService, { batches, stats }: Awaited<ReturnType<typeof scanChatHistory>>,
-    afterBatch?: (batch: ChatBatch) => Promise<void>) {
+export async function importChatHistory(service: ContextService, { batches, stats }: Awaited<ReturnType<typeof scanChatHistory>>) {
     const snapshot = await service.index.refresh();
     const sessions = new Map<Provider, string>();
     let saved = 0, existing = 0;
@@ -178,10 +177,22 @@ export async function importChatHistory(service: ContextService, { batches, stat
         const result = await service.memory.capture(notes, sessionId, snapshot);
         saved += result.entries.filter(entry => entry.status === 'saved').length;
         existing += result.entries.filter(entry => entry.status === 'existing').length;
-        if (afterBatch) {
-            const shareable = notes.filter((_, i) => result.entries[i].revision === 1 && result.entries[i].status !== 'deleted');
-            if (shareable.length) { await afterBatch({ provider, notes: shareable }); }
-        }
     }
     return { ...stats, saved, existing };
+}
+
+// Publishing reads the already imported snapshot. Never rescan private chats during a network operation.
+export async function savedChatBatches(service: ContextService) {
+    const snapshot = await service.index.refresh();
+    const batches: ChatBatch[] = [];
+    const records = await service.memory.search('', snapshot, false, 0, Number.MAX_SAFE_INTEGER);
+    for (const provider of ['Codex', 'Claude Code'] as const) {
+        const notes = records.filter(record => record.author === provider + ' chat history' &&
+            record.revision === 1 && !record.sources.length && record.id === captureId(record))
+            .map(({ title, body, kind }) => ({ title, body, kind }));
+        for (let start = 0; start < notes.length; start += 8) {
+            batches.push({ provider, notes: notes.slice(start, start + 8) });
+        }
+    }
+    return batches;
 }

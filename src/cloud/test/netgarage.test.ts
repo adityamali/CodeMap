@@ -356,6 +356,14 @@ test('the workspace and every app asset require a session, including after logou
     const login = await f.call('/auth/login?returnTo=https://evil.example');
     assert.equal(login.status, 200);
     assert.match(await login.text(), /Sign in or create an account/);
+    const destination = '/?repo=gh-1-2&file=src%2Fmain.ts';
+    const failed = await (await f.login('alice', '', 'exchange', destination)).finish();
+    assert.equal(failed.headers.get('location'), '/auth/login?error=1&returnTo=' + encodeURIComponent(destination));
+    const retry = await f.call(failed.headers.get('location')!);
+    const html = await retry.text();
+    assert.match(html, /Sign-in didn’t finish/);
+    assert.ok(html.includes('/auth/sign-in?returnTo=' + encodeURIComponent(destination)));
+    assert.equal((await (await f.login('alice', '', undefined, destination)).finish()).headers.get('location'), destination);
     assert.equal((await f.call('/healthz')).status, 200);
     const session = cookie(await (await f.login()).finish(), '__Host-codemap-session')!;
     for (const path of ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css']) {

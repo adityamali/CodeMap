@@ -10,7 +10,7 @@ import { serve } from './server';
 import { contextBrief } from './brief';
 import { captureSchema } from './Memory';
 import { readJson } from './Store';
-import { type ChatBatch, importChatHistory, scanChatHistory } from './ChatHistory';
+import { type ChatBatch, importChatHistory, savedChatBatches, scanChatHistory } from './ChatHistory';
 
 async function publishChatNotes(url: string, batches: ChatBatch[]) {
     const endpoint = new URL(url);
@@ -21,7 +21,8 @@ async function publishChatNotes(url: string, batches: ChatBatch[]) {
     }
     const token = process.env.CODEMAP_AGENT_TOKEN;
     if (!token) { throw new Error('Set CODEMAP_AGENT_TOKEN to a credential with shared memory write access'); }
-    if (!batches.length) { return; }
+    if (!batches.length) { throw new Error('No saved chat imports to publish. Import and review project notes first.'); }
+    let saved = 0, existing = 0;
     const client = new Client({ name: 'codemap-chat-import', version: '1' });
     const transport = new StreamableHTTPClientTransport(endpoint, {
         requestInit: { headers: { Authorization: `Bearer ${token}` }, redirect: 'error' }
@@ -41,8 +42,15 @@ async function publishChatNotes(url: string, batches: ChatBatch[]) {
             if (typeof response.sessionId !== 'string' || response.entries?.length !== notes.length) {
                 throw new Error('Workspace returned an invalid capture response');
             }
+            for (const entry of response.entries) {
+                if (entry.revision !== 1 || !['saved', 'existing'].includes(entry.status)) {
+                    throw new Error('A workspace note was revised or deleted. Review the workspace before retrying.');
+                }
+                if (entry.status === 'saved') { saved++; } else { existing++; }
+            }
             sessions.set(provider, response.sessionId);
         }
+        return { saved, existing };
     } finally { await client.close(); }
 }
 
@@ -84,13 +92,16 @@ async function main(): Promise<void> {
     if (command === 'memory') {
         if (values.action === 'import-chats') {
             if (values.preview && values['publish-to']) { throw new Error('--preview and --publish-to are separate import modes'); }
+            if (values['publish-to']) {
+                const result = await publishChatNotes(values['publish-to'], await savedChatBatches(service));
+                console.log(JSON.stringify({ ...result, workspace: values['publish-to'] }));
+                return;
+            }
             const history = await scanChatHistory(root);
-            const shareable: ChatBatch[] = [];
             const report = values.preview
                 ? { ...history.stats, candidates: history.batches.reduce((count, batch) => count + batch.notes.length, 0) }
-                : await importChatHistory(service, history, values['publish-to'] ? async batch => { shareable.push(batch); } : undefined);
-            if (values['publish-to']) { await publishChatNotes(values['publish-to'], shareable); }
-            console.log(JSON.stringify({ ...report, workspace: values['publish-to'] }));
+                : await importChatHistory(service, history);
+            console.log(JSON.stringify(report));
             return;
         }
         if (values.action === 'capture') {

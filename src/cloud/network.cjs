@@ -1,7 +1,7 @@
 'use strict';
 
 const { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY } = require('d3-force');
-const palette = ['#4482d6', '#cd803c', '#8460c9', '#068578', '#c55786', '#b59325', '#2894b3', '#71849b'];
+const palette = ['#63dba6', '#b4b4b4', '#80aa98', '#43ad81', '#dedede', '#8a8a8a', '#a3d7be', '#778d83'];
 
 function topology({ paths, imports }) {
     const groups = new Map();
@@ -323,14 +323,14 @@ function network({ search, folder, language, find, announce, canvas, status, ope
             ctx.shadowColor = active ? '#00000040' : '#00000030';
             ctx.shadowOffsetY = active ? 5 : 3;
             ctx.shadowBlur = active ? 16 : 10;
-            ctx.fillStyle = active ? selectedColor : '#22252b';
+            ctx.fillStyle = active ? selectedColor : '#242424';
             ctx.beginPath(); ctx.roundRect(x,y,w,h,corner); ctx.fill();
             ctx.restore();
             ctx.lineWidth = n === hovered ? 1.5 : 1;
-            ctx.strokeStyle = n === hovered ? '#5189ec' : active ? '#1f60d4' : '#ffffff0e';
+            ctx.strokeStyle = n === hovered ? '#3ecf8e' : active ? '#3ecf8e' : '#ffffff0e';
             ctx.stroke();
             if (active) {
-                ctx.strokeStyle = '#3f7ded40'; ctx.lineWidth = 2;
+                ctx.strokeStyle = '#3ecf8e40'; ctx.lineWidth = 2;
                 ctx.beginPath(); ctx.roundRect(x-4,y-4,w+8,h+8,corner+4); ctx.stroke();
             }
             const inset = unit < .95 ? 8 : 12;
@@ -421,7 +421,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
                 const x = n.px, y = n.py, r = radius(n);
                 if (x < -r || y < -r || x > width + r || y > height + r) { continue; }
                 const active = n === selected || n === hovered;
-                ctx.fillStyle = active ? selectedColor : focus && !focus.neighbors.has(n) ? '#788ba1' : n.color;
+                ctx.fillStyle = active ? selectedColor : focus && !focus.neighbors.has(n) ? '#898989' : n.color;
                 ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
                 if (active) {
                     ctx.beginPath(); ctx.arc(x,y,r+3,0,Math.PI*2);
@@ -447,7 +447,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
                     !labels.some(o => o !== n && Math.abs(o.py - top - 9) < radius(o) + 9 &&
                         o.px > x - radius(o) && o.px < x+w+radius(o))) ?? (active ? below : undefined);
                 if (y === undefined) { continue; }
-                ctx.fillStyle = active ? '#245fce' : '#101114ef';
+                ctx.fillStyle = active ? '#006239' : '#121212ef';
                 if (y > below + 1 || y < above - 1) {
                     ctx.beginPath(); ctx.moveTo(n.px, n.py); ctx.lineTo(x+w/2,y+9);
                     ctx.strokeStyle = '#777777'; ctx.lineWidth = .7; ctx.stroke();

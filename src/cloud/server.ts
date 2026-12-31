@@ -186,7 +186,11 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         if (env.CODEMAP_RELEASE?.match(/^[a-f0-9]{40}$/)) { response.setHeader('X-CodeMap-Release', env.CODEMAP_RELEASE); }
         const [pathname, search] = (request.url ?? '').split('?', 2);
         if (pathname === '/healthz' && request.method === 'GET') { return reply(response, 200, { status: 'ok' }); }
-        if (env.SUPABASE_URL && enrollment && !pathname.startsWith('/auth/')) { await enrollment.refresh(); }
+        const route = pathname.match(workspaceRoute);
+        // Static assets and sign-in requests do not need the hosted repository registry.
+        if (env.SUPABASE_URL && enrollment && (route || pathname === '/readyz' || pathname.startsWith('/github/'))) {
+            await enrollment.refresh();
+        }
         if (pathname.startsWith('/auth/')) {
             if (identity) { return identity.handle(request, response, pathname, new URLSearchParams(search)); }
             if (pathname === '/auth/session' && request.method === 'GET') { return reply(response, 200, { enabled: false }); }
@@ -197,7 +201,6 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             if (pathname === '/github/ui/session' && request.method === 'GET') { return reply(response, 200, { enabled: false }); }
             return reply(response, 404, { error: 'GitHub browser sign-in is unavailable' });
         }
-        const route = pathname.match(workspaceRoute);
         const action = route?.[2];
         const pilotRoute = action === 'pilot' || action === 'billing' || action === 'execute';
         const browserRead = action === 'network' || action === 'map' || action === 'file' || action === 'impact' || action === 'trace' || action === 'memory';
@@ -316,7 +319,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             return reply(response, 503, { error: 'CodeMap is busy' });
         }
 
-        const requestedRevision = browserRead ? new URLSearchParams(search).get('revision') ?? undefined : undefined;
+        const requestedRevision = browserRead && action !== 'memory' ? new URLSearchParams(search).get('revision') ?? undefined : undefined;
         const checkout = repository ? await repository.acquireRevision(requestedRevision) ?? repository.acquire() :
             workspace && 'index' in workspace ? { index: workspace.index, release() {} } : undefined;
         if (!checkout) {
@@ -352,7 +355,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             if (browserRead) {
                 const query = new URLSearchParams(search);
                 const snapshot = await checkout.index.refresh();
-                if (query.has('revision') && query.get('revision') !== snapshot.revision) {
+                if (action !== 'memory' && query.has('revision') && query.get('revision') !== snapshot.revision) {
                     return reply(response, 409, { error: 'Index changed. Refresh the workspace to load the latest revision.' });
                 }
                 if (action === 'memory') {
@@ -368,7 +371,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                         updated: record.updated, freshness: service.memory.freshness(record, snapshot),
                         sources: record.sources.map(({ path, start, end }) => ({ path, start, end }))
                     }));
-                    return reply(response, 200, { notes, next: records.length > 20 ? offset + 20 : undefined });
+                    return reply(response, 200, { revision: snapshot.revision, notes, next: records.length > 20 ? offset + 20 : undefined });
                 }
                 if (action === 'impact') {
                     const line = query.get('line');
