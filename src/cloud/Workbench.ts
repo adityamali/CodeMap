@@ -15,6 +15,7 @@ const assets = new Map([
     ['/codemap.svg', { file: 'codemap.svg', mime: 'image/svg+xml' }],
     ['/codemap-mark.svg', { file: 'codemap-mark.svg', mime: 'image/svg+xml' }],
     ['/landing.css', { file: 'landing.css', mime: 'text/css; charset=utf-8' }],
+    ['/pages.css', { file: 'pages.css', mime: 'text/css; charset=utf-8' }],
     ['/mobile.css', { file: 'mobile.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.css', { file: 'workbench.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.js', { file: 'workbench.js', mime: 'text/javascript; charset=utf-8' }]

@@ -210,7 +210,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         if ((origin !== undefined && (!browserWorkspaceRead || !sameHost)) || (browserWorkspaceRead && request.headers['sec-fetch-site'] === 'cross-site')) {
             return reply(response, 403, { error: 'Browser origins are not supported' });
         }
-        const appAsset = ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css'].includes(pathname);
+        const appAsset = ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css', '/pages.css'].includes(pathname);
         if (identity && appAsset && !await identity.binding(request)) {
             if (request.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
                 const returnTo = search && search.length <= 1900 ? '/?' + search : '/?view=dashboard';

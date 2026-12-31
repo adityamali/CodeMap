@@ -1,6 +1,6 @@
 'use strict';
 
-module.exports = function pilotUI({ byId, create: el, getProject, requestJson, connect, agents, explore }) {
+module.exports = function pilotUI({ byId, enhanceChoice, create: el, getProject, requestJson, connect, agents, explore }) {
     let tab = new URLSearchParams(location.search).get('section') === 'billing' ? 'Billing' : 'Catalog', data, generation = 0;
     let polling;
     const content = byId('pilot-content');
@@ -35,6 +35,7 @@ module.exports = function pilotUI({ byId, create: el, getProject, requestJson, c
         input.value = value;
         if (!options) { input.maxLength = name === 'instruction' ? 4000 : 500; }
         label.append(input); form.append(label);
+        if (options) { enhanceChoice(input); }
         return input;
     }
     function formSubmit(form, title, handler) {
@@ -78,16 +79,19 @@ module.exports = function pilotUI({ byId, create: el, getProject, requestJson, c
         content.append(node); form.querySelector('input').focus({ preventScroll: true });
     }
     function catalog() {
-        const started = card('Your first useful result', 'Connect source, confirm what your team owns, then put the context to work.');
+        const started = card('Repository setup');
         const checklist = el('ol', 'pilot-checklist');
-        for (const label of ['Repository connected', data.components.some(item => item.owner) ? 'Component and owner confirmed' : 'Confirm a component and owner',
-            data.agentVerifiedAt ? 'Agent context request verified' : 'Connect an agent and verify its first request']) {
-            checklist.append(el('li', '', label));
+        for (const [done, label] of [[true, 'Repository connected'], [data.components.some(item => item.owner), 'Component owner'],
+            [data.agentVerifiedAt, 'Agent access verified']]) {
+            const step = el('li', done ? 'complete' : '');
+            step.append(el('span', '', done ? '✓' : '○'), label);
+            checklist.append(step);
         }
         started.append(checklist);
         const actions = el('div', 'pilot-actions');
-        actions.append(button('Set up agent', agents), button('Explore change impact', explore)); started.append(actions); content.append(started);
+        actions.append(button('Set up agent', agents), button('Explore change impact', explore)); started.append(actions); byId('catalog-setup').append(started);
         const toolbar = el('div', 'pilot-actions');
+        toolbar.append(el('h2', '', 'Components (' + data.components.length + ')'));
         if (data.canManage) { toolbar.append(button('Add component', () => { content.replaceChildren(); componentForm(); }, true)); }
         toolbar.append(button('Refresh', show)); content.append(toolbar);
         if (!data.components.length) { empty('Define your first component', 'Choose a repository folder, give it a useful name and assign the team that owns it. Folder suggestions below are unverified.'); }
@@ -248,7 +252,8 @@ module.exports = function pilotUI({ byId, create: el, getProject, requestJson, c
     function switchTab(next) { tab = next; render(); }
     function render() {
         clearTimeout(polling);
-        status.textContent = ''; content.replaceChildren();
+        status.textContent = ''; content.replaceChildren(); byId('catalog-setup').replaceChildren();
+        byId('pilot-subtitle').textContent = '';
         byId('pilot-tabs').replaceChildren(...tabs.map(name => {
             const node = button(name, () => switchTab(name)); node.setAttribute('aria-pressed', String(tab === name)); return node;
         }));

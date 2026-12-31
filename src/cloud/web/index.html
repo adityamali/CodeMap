@@ -9,41 +9,79 @@
   <title>CodeMap · Graph workspace</title>
   <link rel="stylesheet" href="/workbench.css">
   <link rel="stylesheet" href="/mobile.css">
+  <link rel="stylesheet" href="/pages.css">
   <script src="/workbench.js" defer></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true"><defs>
-    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
-    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
-    <symbol id="i-graph" viewBox="0 0 24 24"><path d="M9 3h6v6H9zM2 15h6v6H2zM16 15h6v6h-6zM12 9v3M5 15v-3h14v3"/></symbol>
-    <symbol id="i-code" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></symbol>
-    <symbol id="i-agent" viewBox="0 0 24 24"><path d="M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2M12 7V3h-2M8 12v3M16 12v3M1 12v3M23 12v3"/></symbol>
-    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12m0 0a3 3 0 1 0 .01 0M18 3a3 3 0 1 0 .01 0M18 9q0 8-9 9"/></symbol>
-    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 18V5q0-2 2-2h12v18H7a2 2 0 0 1 0-4h12M9 7h6M16 17v4"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0M15 15l6 6"/></symbol>
-    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M8 3h13v13H8zM4 7H3v14h14v-1M12 9.5h5"/></symbol>
-    <symbol id="i-target" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h12v12H9zM15 6V3H3v12h3"/></symbol>
-    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M20 11A8 8 0 0 0 5 8M4 13a8 8 0 0 0 15 3"/></symbol>
-    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></symbol>
-    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z"/></symbol>
-    <symbol id="i-path" viewBox="0 0 24 24"><path d="M6 3a3 3 0 1 0 .01 0M18 15a3 3 0 1 0 .01 0M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/></symbol>
-    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.26 3.39.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.82 0c2.22-1.5 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.08.75.81 1.2 1.85 1.2 3.12 0 4.46-2.72 5.45-5.31 5.74.42.36.79 1.07.79 2.16v3.17c0 .31.2.66.8.55A11.6 11.6 0 0 0 12 .7"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20v-6M10 20V5M16 20V9M22 20V2"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
-    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
-    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
-    <symbol id="i-recent" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2"/></symbol>
-    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/></symbol>
-    <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="19" r="2"/><path d="m6.5 6.5 3.5 3.5m4 4 3.5 3.5m-11 0 3.5-3.5m4-4 3.5-3.5"/></symbol>
-    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2"/></symbol>
-    <symbol id="i-inspect" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1-1.5 2M12 16h.01"/></symbol>
+    <!-- Hugeicons Free Stroke Rounded, @hugeicons/core-free-icons 4.5.2
+MIT License
+
+Copyright (c) 2025 Hugeicons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+    -->
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M6.00 12.5V12M18.00 12.5V12M12.00 12.5V12M7.00 12.5C7.00 11.95 6.56 11.5 6.00 11.5C5.45 11.5 5.00 11.95 5.00 12.5C5.00 13.05 5.45 13.5 6.00 13.5C6.56 13.5 7.00 13.05 7.00 12.5ZM19.00 12.5C19.00 11.95 18.56 11.5 18.00 11.5C17.45 11.5 17.00 11.95 17.00 12.5C17.00 13.05 17.45 13.5 18.00 13.5C18.56 13.5 19.00 13.05 19.00 12.5ZM13.00 12.5C13.00 11.95 12.56 11.5 12.00 11.5C11.45 11.5 11.00 11.95 11.00 12.5C11.00 13.05 11.45 13.5 12.00 13.5C12.56 13.5 13.00 13.05 13.00 12.5Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 6.5C3 5.57 3 5.10 3.12 4.73C3.37 3.97 3.97 3.37 4.73 3.12C5.10 3 5.57 3 6.5 3C7.43 3 7.90 3 8.27 3.12C9.03 3.37 9.63 3.97 9.88 4.73C10 5.10 10 5.57 10 6.5C10 7.43 10 7.90 9.88 8.27C9.63 9.03 9.03 9.63 8.27 9.88C7.90 10 7.43 10 6.5 10C5.57 10 5.10 10 4.73 9.88C3.97 9.63 3.37 9.03 3.12 8.27C3 7.90 3 7.43 3 6.5Z"/><path d="M14 6.5C14 5.57 14 5.10 14.12 4.73C14.37 3.97 14.97 3.37 15.73 3.12C16.10 3 16.57 3 17.5 3C18.43 3 18.90 3 19.27 3.12C20.03 3.37 20.63 3.97 20.88 4.73C21 5.10 21 5.57 21 6.5C21 7.43 21 7.90 20.88 8.27C20.63 9.03 20.03 9.63 19.27 9.88C18.90 10 18.43 10 17.5 10C16.57 10 16.10 10 15.73 9.88C14.97 9.63 14.37 9.03 14.12 8.27C14 7.90 14 7.43 14 6.5Z"/><path d="M3 17.5C3 16.57 3 16.10 3.12 15.73C3.37 14.97 3.97 14.37 4.73 14.12C5.10 14 5.57 14 6.5 14C7.43 14 7.90 14 8.27 14.12C9.03 14.37 9.63 14.97 9.88 15.73C10 16.10 10 16.57 10 17.5C10 18.43 10 18.90 9.88 19.27C9.63 20.03 9.03 20.63 8.27 20.88C7.90 21 7.43 21 6.5 21C5.57 21 5.10 21 4.73 20.88C3.97 20.63 3.37 20.03 3.12 19.27C3 18.90 3 18.43 3 17.5Z"/><path d="M14 17.5C14 16.57 14 16.10 14.12 15.73C14.37 14.97 14.97 14.37 15.73 14.12C16.10 14 16.57 14 17.5 14C18.43 14 18.90 14 19.27 14.12C20.03 14.37 20.63 14.97 20.88 15.73C21 16.10 21 16.57 21 17.5C21 18.43 21 18.90 20.88 19.27C20.63 20.03 20.03 20.63 19.27 20.88C18.90 21 18.43 21 17.5 21C16.57 21 16.10 21 15.73 20.88C14.97 20.63 14.37 20.03 14.12 19.27C14 18.90 14 18.43 14 17.5Z"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 24 24"><path d="M12 8V12M12 12H9C7.11 12 6.17 12 5.59 12.59C5 13.17 5 14.11 5 16M12 12H15C16.89 12 17.83 12 18.41 12.59C19 13.17 19 14.11 19 16"/><path d="M2 19C2 17.59 2 16.88 2.44 16.44C2.88 16 3.59 16 5 16C6.41 16 7.12 16 7.56 16.44C8 16.88 8 17.59 8 19C8 20.41 8 21.12 7.56 21.56C7.12 22 6.41 22 5 22C3.59 22 2.88 22 2.44 21.56C2 21.12 2 20.41 2 19Z"/><path d="M16 19C16 17.59 16 16.88 16.44 16.44C16.88 16 17.59 16 19 16C20.41 16 21.12 16 21.56 16.44C22 16.88 22 17.59 22 19C22 20.41 22 21.12 21.56 21.56C21.12 22 20.41 22 19 22C17.59 22 16.88 22 16.44 21.56C16 21.12 16 20.41 16 19Z"/><path d="M10.29 2H13.71C15.79 2 16 3.11 16 5C16 6.89 15.79 8 13.71 8H10.29C8.21 8 8 6.89 8 5C8 3.11 8.21 2 10.29 2Z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M17 8L18.84 9.85C19.61 10.63 20 11.02 20 11.5C20 11.98 19.61 12.37 18.84 13.15L17 15"/><path d="M7 8L5.16 9.85C4.39 10.63 4 11.02 4 11.5C4 11.98 4.39 12.37 5.16 13.15L7 15"/><path d="M14.5 4L9.5 20"/></symbol>
+    <symbol id="i-agent" viewBox="0 0 24 24"><path d="M13 7H11C8.19 7 6.79 7 5.78 7.67C5.34 7.97 4.97 8.34 4.67 8.78C4 9.79 4 11.19 4 14C4 16.81 4 18.21 4.67 19.22C4.97 19.66 5.34 20.03 5.78 20.33C6.79 21 8.19 21 11 21H13C15.81 21 17.21 21 18.22 20.33C18.66 20.03 19.03 19.66 19.33 19.22C20 18.21 20 16.81 20 14C20 11.19 20 9.79 19.33 8.78C19.03 8.34 18.66 7.97 18.22 7.67C17.21 7 15.81 7 13 7Z"/><path d="M4 14H2"/><path d="M10 17H14"/><path d="M22 14H20"/><path d="M15 11V13"/><path d="M9 11V13"/><path d="M12 7C12 5.11 12 4.17 11.41 3.59C10.83 3 9.89 3 8 3"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M7 19H13C15.83 19 17.24 19 18.12 18.12C19 17.24 19 15.83 19 13V10M19 10C19.70 10 21.01 11.99 21.5 12.5M19 10C18.30 10 16.99 11.99 16.5 12.5"/><path d="M5 7L5 17"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M15.5 7H8.5M12.50 11H8.50"/><path d="M20 22H6C4.90 22 4 21.10 4 20M4 20C4 18.90 4.90 18 6 18H20V6C20 4.11 20 3.17 19.41 2.59C18.83 2 17.89 2 16 2H10C7.17 2 5.76 2 4.88 2.88C4 3.76 4 5.17 4 8V20Z"/><path d="M19.5 18C19.5 18 18.5 18.76 18.5 20C18.5 21.24 19.5 22 19.5 22"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12.00 4.00V20.00"/><path d="M20.00 12.00L4.00 12.00"/></symbol>
+    <symbol id="i-success" viewBox="0 0 24 24"><path d="M22 12C22 6.48 17.52 2 12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12Z"/><path d="M8 12.5L10.5 15L16 9"/></symbol>
+    <symbol id="i-progress" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8V12L14 14"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M13.92 21H10.08C5.44 21 3.13 21 2.28 19.49C1.42 17.99 2.61 15.99 4.98 12.00L6.90 8.75C9.18 4.92 10.31 3 12 3C13.69 3 14.82 4.92 17.10 8.75L19.02 12.00C21.39 15.99 22.58 17.99 21.72 19.49C20.87 21 18.56 21 13.92 21Z"/><path d="M12 9V13"/><path d="M12.13 16.75H12M12.25 16.75C12.25 16.89 12.14 17 12 17C11.86 17 11.75 16.89 11.75 16.75C11.75 16.61 11.86 16.5 12 16.5C12.14 16.5 12.25 16.61 12.25 16.75Z"/></symbol>
+    <symbol id="i-error" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8V12"/><path d="M12.13 15.75H12M12.25 15.75C12.25 15.89 12.14 16 12 16C11.86 16 11.75 15.89 11.75 15.75C11.75 15.61 11.86 15.5 12 15.5C12.14 15.5 12.25 15.61 12.25 15.75Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16V12"/><path d="M12.13 8.25H12M12.25 8.25C12.25 8.11 12.14 8 12 8C11.86 8 11.75 8.11 11.75 8.25C11.75 8.39 11.86 8.5 12 8.5C12.14 8.5 12.25 8.39 12.25 8.25Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M19.00 19L5 5.00"/><path d="M19 5L5.00 19.00"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M18.5 12L5.00 12"/><path d="M13 18C13 18 19 13.58 19 12C19 10.42 13 6 13 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M5.5 12.00H19"/><path d="M11.00 18.00C11.00 18.00 5.00 13.58 5.00 12.00C5.00 10.42 11 6.00 11 6.00"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 17L21 21"/><path d="M19 11C19 6.58 15.42 3 11 3C6.58 3 3 6.58 3 11C3 15.42 6.58 19 11 19C15.42 19 19 15.42 19 11Z"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M22 14.5V12.49C22 9.67 22 8.25 21.12 7.37C20.24 6.49 18.83 6.49 16 6.49H13.67C12.85 6.49 12.45 6.49 12.08 6.34C11.71 6.19 11.43 5.91 10.85 5.33L10.07 4.56C9.59 4.09 9.35 3.85 9.06 3.71C8.98 3.67 8.90 3.63 8.81 3.60C8.50 3.5 8.17 3.5 7.49 3.5C5.15 3.5 3.99 3.5 3.18 4.12C2.97 4.28 2.78 4.47 2.62 4.68C2 5.49 2 6.65 2 8.99V14.5C2 17.33 2 18.74 2.88 19.62C3.76 20.5 5.17 20.5 8 20.5H12"/><path d="M22 18.5H16"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><path d="M17 12C17 14.76 14.76 17 12 17C9.24 17 7 14.76 7 12C7 9.24 9.24 7 12 7"/><path d="M14 2.20C13.35 2.07 12.68 2 12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 11.32 21.93 10.65 21.8 10"/><path d="M12.03 11.96L16.58 7.41M19.74 4.34L19.19 2.36C19.09 2.03 18.69 1.90 18.43 2.12C16.99 3.29 15.43 4.87 16.70 7.36C19.28 8.56 20.75 6.95 21.87 5.59C22.10 5.31 21.96 4.91 21.62 4.81L19.74 4.34Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M7.5 14.5C7.5 11.20 7.5 9.55 8.53 8.53C9.55 7.5 11.20 7.5 14.5 7.5C17.80 7.5 19.45 7.5 20.47 8.53C21.5 9.55 21.5 11.20 21.5 14.5C21.5 17.80 21.5 19.45 20.47 20.47C19.45 21.5 17.80 21.5 14.5 21.5C11.20 21.5 9.55 21.5 8.53 20.47C7.5 19.45 7.5 17.80 7.5 14.5Z"/><path d="M7.5 16.5C6.10 16.5 5.41 16.5 4.84 16.30C3.84 15.95 3.05 15.16 2.70 14.16C2.5 13.59 2.5 12.90 2.5 11.5V9.5C2.5 6.20 2.5 4.55 3.53 3.53C4.55 2.5 6.20 2.5 9.5 2.5H11.5C12.90 2.5 13.59 2.5 14.16 2.70C15.16 3.05 15.95 3.84 16.30 4.84C16.5 5.41 16.5 6.10 16.5 7.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.49 15C19.25 18.50 15.92 21 12 21C7.03 21 3 16.97 3 12C3 7.03 7.03 3 12 3C15.73 3 18.93 5.27 20.29 8.5"/><path d="M15 9H18C19.41 9 20.12 9 20.56 8.56C21 8.12 21 7.41 21 6V3"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8.00 3.10C8.00 3.10 4.03 2.74 3.39 3.39C2.74 4.03 3.10 8 3.10 8"/><path d="M8.00 20.90C8.00 20.90 4.03 21.26 3.39 20.61C2.74 19.97 3.10 16 3.10 16"/><path d="M16 3.10C16 3.10 19.97 2.74 20.61 3.39C21.26 4.03 20.90 8 20.90 8"/><path d="M16 20.90C16 20.90 19.97 21.26 20.61 20.61C21.26 19.97 20.90 16 20.90 16"/><path d="M14.01 10.00L20.06 3.95"/><path d="M10.00 14.00L3.64 20.38"/><path d="M10.00 10.00L3.85 3.86"/><path d="M13.98 14.00L20.53 20.50"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M20 12L4 12"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M13.67 6.49H16C18.83 6.49 20.24 6.49 21.12 7.37C22 8.25 22 9.67 22 12.49V14.5C22 17.33 22 18.74 21.12 19.62C20.24 20.5 18.83 20.5 16 20.5H8C5.17 20.5 3.76 20.5 2.88 19.62C2 18.74 2 17.33 2 14.5V8.99C2 6.65 2 5.49 2.62 4.68C2.78 4.47 2.97 4.28 3.18 4.12C3.99 3.5 5.15 3.5 7.49 3.5C8.17 3.5 8.50 3.5 8.81 3.60C8.90 3.63 8.98 3.67 9.06 3.71C9.35 3.85 9.59 4.09 10.07 4.56L10.85 5.33C11.43 5.91 11.71 6.19 12.08 6.34C12.45 6.49 12.85 6.49 13.67 6.49Z"/></symbol>
+    <symbol id="i-path" viewBox="0 0 24 24"><path d="M19 17L19 11C19 8.17 19 6.76 18.12 5.88C17.24 5 15.83 5 13 5H10M10 5C10 4.30 11.99 2.99 12.5 2.5M10 5C10 5.70 11.99 7.01 12.5 7.5"/><path d="M5 7.5L5 13.5C5 16.33 5 17.74 5.88 18.62C6.76 19.5 8.17 19.5 11 19.5H14M14 19.5C14 20.20 12.01 21.51 11.5 22M14 19.5C14 18.80 12.01 17.49 11.5 17"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M10 20.57C6.57 21.72 3.71 20.57 2 17"/><path d="M10 22V18.76C10 18.16 10.18 17.64 10.48 17.17C10.68 16.85 10.54 16.39 10.18 16.29C7.13 15.45 5 14.11 5 9.65C5 8.49 5.38 7.40 6.05 6.45C6.21 6.21 6.30 6.09 6.32 5.99C6.34 5.88 6.30 5.74 6.23 5.46C5.95 4.32 5.97 3.12 6.39 2.03C6.39 2.03 7.27 1.74 9.27 2.99C9.72 3.27 9.95 3.42 10.15 3.45C10.35 3.48 10.62 3.41 11.16 3.28C11.89 3.10 12.65 3 13.5 3C14.35 3 15.11 3.10 15.84 3.28C16.38 3.41 16.65 3.48 16.85 3.45C17.05 3.42 17.28 3.27 17.73 2.99C19.73 1.74 20.61 2.03 20.61 2.03C21.03 3.12 21.05 4.32 20.77 5.46C20.70 5.74 20.66 5.88 20.68 5.99C20.70 6.09 20.79 6.21 20.95 6.45C21.62 7.40 22 8.49 22 9.65C22 14.11 19.87 15.45 16.82 16.29C16.46 16.39 16.32 16.85 16.52 17.17C16.82 17.64 17 18.16 17 18.76V22"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M21 21H10C6.70 21 5.05 21 4.03 19.97C3 18.95 3 17.30 3 14V3"/><path d="M13 10L13 21"/><path d="M18 13L18 21"/><path d="M8 13L8 20"/><path d="M21 7.99C19.16 7.99 17.19 8.24 15.88 6.49C14.38 4.50 11.62 4.50 10.12 6.49C8.81 8.24 6.84 7.99 5 7.99H3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M15.5 12C15.5 13.93 13.93 15.5 12 15.5C10.07 15.5 8.5 13.93 8.5 12C8.5 10.07 10.07 8.5 12 8.5C13.93 8.5 15.5 10.07 15.5 12Z"/><path d="M21.01 14.10C21.53 13.96 21.79 13.89 21.90 13.75C22 13.62 22 13.40 22 12.97V11.03C22 10.60 22 10.38 21.90 10.25C21.79 10.11 21.53 10.04 21.01 9.90C19.06 9.38 17.84 7.34 18.34 5.40C18.48 4.87 18.55 4.60 18.48 4.45C18.42 4.29 18.23 4.18 17.85 3.97L16.13 2.99C15.75 2.78 15.57 2.67 15.40 2.69C15.23 2.71 15.04 2.90 14.67 3.28C13.21 4.73 10.79 4.73 9.33 3.28C8.96 2.90 8.77 2.71 8.60 2.69C8.43 2.67 8.25 2.78 7.88 2.99L6.15 3.97C5.77 4.18 5.58 4.29 5.52 4.45C5.45 4.60 5.52 4.87 5.66 5.40C6.16 7.34 4.94 9.38 2.99 9.90C2.47 10.04 2.21 10.11 2.10 10.25C2 10.38 2 10.60 2 11.03V12.97C2 13.40 2 13.62 2.10 13.75C2.21 13.89 2.47 13.96 2.99 14.10C4.94 14.62 6.16 16.66 5.66 18.60C5.52 19.13 5.45 19.40 5.52 19.55C5.58 19.71 5.77 19.82 6.15 20.03L7.87 21.01C8.25 21.22 8.43 21.33 8.60 21.31C8.77 21.29 8.96 21.10 9.33 20.72C10.79 19.26 13.21 19.26 14.67 20.72C15.05 21.10 15.23 21.29 15.40 21.31C15.57 21.33 15.75 21.22 16.13 21.01L17.85 20.03C18.23 19.82 18.42 19.71 18.49 19.55C18.55 19.40 18.48 19.13 18.34 18.60C17.84 16.66 19.06 14.62 21.01 14.10Z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21.00C19.71 17.27 16.73 14.32 12.99 14.07L12 14.00C11.64 14.01 11.31 14.02 11.00 14.04C7.3 14.22 4.28 17.31 4 21.00"/><circle cx="12" cy="7.00" r="4"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><path d="M2 12C2 8.31 2 6.47 2.81 5.16C3.11 4.68 3.49 4.25 3.92 3.92C5.08 3 6.72 3 10 3H14C17.28 3 18.92 3 20.08 3.92C20.51 4.25 20.89 4.68 21.19 5.16C22 6.47 22 8.31 22 12C22 15.69 22 17.53 21.19 18.84C20.89 19.32 20.51 19.75 20.08 20.08C18.92 21 17.28 21 14 21H10C6.72 21 5.08 21 3.92 20.08C3.49 19.75 3.11 19.32 2.81 18.84C2 17.53 2 15.69 2 12Z"/><path d="M9.5 3L9.5 21"/><path d="M5 7H6M5 10H6"/></symbol>
+    <symbol id="i-recent" viewBox="0 0 24 24"><path d="M8.38 3C8.16 3.08 7.95 3.17 7.74 3.26M20.72 16.30C20.82 16.08 20.91 15.85 21 15.62M18.50 19.36C18.67 19.20 18.84 19.04 19.00 18.87M15.27 21.37C15.46 21.30 15.65 21.22 15.84 21.14M12.16 21.99C11.93 22.00 11.69 22.00 11.46 21.99M7.79 21.14C7.97 21.22 8.15 21.30 8.34 21.37M4.67 18.92C4.81 19.07 4.95 19.21 5.10 19.34M2.63 15.66C2.71 15.86 2.79 16.06 2.88 16.25M2.00 12.51C2.00 12.30 2.00 12.09 2.00 11.88M2.63 8.74C2.70 8.54 2.78 8.35 2.86 8.16M4.66 5.48C4.80 5.33 4.95 5.18 5.10 5.03"/><path d="M13.5 12C13.5 12.83 12.83 13.5 12 13.5C11.17 13.5 10.5 12.83 10.5 12C10.5 11.17 11.17 10.5 12 10.5M13.5 12C13.5 11.17 12.83 10.5 12 10.5M13.5 12H16M12 10.5V6"/><path d="M22 12C22 6.48 17.52 2 12 2"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M14.5 7H9.5C6.21 7 4.57 7 3.46 7.91C3.26 8.07 3.07 8.26 2.91 8.46C2 9.57 2 11.21 2 14.5C2 17.79 2 19.43 2.91 20.54C3.07 20.74 3.26 20.93 3.46 21.09C4.57 22 6.21 22 9.5 22H14.5C17.79 22 19.43 22 20.54 21.09C20.74 20.93 20.93 20.74 21.09 20.54C22 19.43 22 17.79 22 14.5C22 11.21 22 9.57 21.09 8.46C20.93 8.26 20.74 8.07 20.54 7.91C19.43 7 17.79 7 14.5 7Z"/><path d="M12 7V5C12 4.45 12.45 4 13 4C13.55 4 14 3.55 14 3V2"/><path d="M7 12L8 12"/><path d="M11.5 12L12.5 12"/><path d="M16 12L17 12"/><path d="M7 17L17 17"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><path d="M5 22C3.34 22 2 20.66 2 19C2 17.34 3.34 16 5 16C6.66 16 8 17.34 8 19C8 20.66 6.66 22 5 22Z"/><path d="M19 22C17.34 22 16 20.66 16 19C16 17.34 17.34 16 19 16C20.66 16 22 17.34 22 19C22 20.66 20.66 22 19 22Z"/><path d="M19 16C18.82 13.55 17.80 13 14.35 13L9.65 13C6.20 13 5.18 13.55 5 16"/><path d="M12 10C9.79 10 8 8.21 8 6C8 3.79 9.79 2 12 2C14.21 2 16 3.79 16 6C16 8.21 14.21 10 12 10Z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 5L20 5"/><path d="M4 12L20 12"/><path d="M4 19L20 19"/></symbol>
+    <symbol id="i-inspect" viewBox="0 0 24 24"><path d="M2 12C2 8.31 2 6.47 2.81 5.16C3.11 4.68 3.49 4.25 3.92 3.92C5.08 3.00 6.72 3.00 10 3.00H14C17.28 3.00 18.92 3.00 20.08 3.92C20.51 4.25 20.89 4.68 21.19 5.16C22 6.47 22 8.31 22 12C22 15.69 22 17.53 21.19 18.84C20.89 19.32 20.51 19.75 20.08 20.08C18.92 21 17.28 21 14 21H10C6.72 21 5.08 21 3.92 20.08C3.49 19.75 3.11 19.32 2.81 18.84C2 17.53 2 15.69 2 12Z"/><path d="M14.5 3.00L14.5 21"/><path d="M18 7.00H19M18 10.00H19"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9.5C9.5 8.12 10.62 7 12 7C13.38 7 14.5 8.12 14.5 9.5C14.5 10.36 14.07 11.11 13.41 11.56C12.73 12.03 12 12.67 12 13.5"/><path d="M12.13 16.75H12M12.25 16.75C12.25 16.89 12.14 17 12 17C11.86 17 11.75 16.89 11.75 16.75C11.75 16.61 11.86 16.5 12 16.5C12.14 16.5 12.25 16.61 12.25 16.75Z"/></symbol>
+    <symbol id="i-repo" viewBox="0 0 24 24"><path d="M6 19.62C5.31 19.43 4.77 19.13 4.32 18.68C3 17.36 3 15.24 3 11C3 6.76 3 4.64 4.32 3.32C5.64 2 7.76 2 12 2C16.24 2 18.36 2 19.68 3.32C21 4.64 21 6.76 21 11C21 15.24 21 17.36 19.68 18.68C19.23 19.13 18.69 19.43 18 19.62"/><path d="M12 20.19C11.59 20.19 11.25 20.51 10.59 21.15C9.94 21.77 9.62 22.08 9.34 21.98C9.31 21.97 9.28 21.95 9.25 21.94C9 21.78 9 21.31 9 20.38L9 17.25C9 15.72 9 14.95 9.44 14.48C9.88 14 10.59 14 12 14C13.41 14 14.12 14 14.56 14.48C15 14.95 15 15.72 15 17.25V20.38C15 21.31 15 21.78 14.75 21.94C14.72 21.95 14.69 21.97 14.66 21.98C14.38 22.08 14.06 21.77 13.41 21.15C12.75 20.51 12.41 20.19 12 20.19Z"/><path d="M8 10H16"/><path d="M8 6L12 6"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="M9 2.00C10.66 2.00 12 3.34 12 5.00V19.00C12 20.66 10.66 22.00 9 22.00C7.51 22.00 6.28 20.92 6.04 19.50C6.00 19.24 5.76 19.00 5.5 19.00C3.57 19.00 2 17.43 2 15.50C2 14.49 2.42 13.59 3.11 12.95C3.56 12.52 3.70 11.68 3.41 11.14C3.15 10.65 3 10.09 3 9.50C3 8.04 3.90 6.78 5.18 6.26C5.66 6.06 6 5.52 6 5.00C6 3.34 7.34 2.00 9 2.00Z"/><path d="M15 2.00C13.34 2.00 12 3.34 12 5.00V19.00C12 20.66 13.34 22.00 15 22.00C16.49 22.00 17.72 20.92 17.96 19.50C18.00 19.24 18.24 19.00 18.5 19.00C20.43 19.00 22 17.43 22 15.50C22 14.49 21.57 13.59 20.89 12.95C20.44 12.52 20.30 11.68 20.59 11.14C20.85 10.65 21 10.09 21 9.50C21 8.04 20.1 6.78 18.82 6.26C18.34 6.06 18 5.52 18 5.00C18 3.34 16.66 2.00 15 2.00Z"/><path d="M12 10.00C12 11.10 11.10 12.00 10 12.00C8.90 12.00 8 11.10 8 10.00"/><path d="M16 15.00C16 13.90 15.10 13.00 14 13.00C12.90 13.00 12 13.90 12 15.00"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15.5 8.04C15.46 6.88 15.32 6.15 14.86 5.59C14.21 4.78 13.09 4.52 10.86 4.01L9.86 3.78C6.46 3.01 4.77 2.62 3.63 3.51C2.5 4.40 2.5 6.13 2.5 9.57V14.43C2.5 17.87 2.5 19.60 3.63 20.49C4.77 21.38 6.46 20.99 9.86 20.22L10.86 19.99C13.09 19.48 14.21 19.22 14.86 18.41C15.32 17.85 15.46 17.12 15.5 15.96"/><path d="M18.5 9.01C18.5 9.01 21.5 11.22 21.5 12.01C21.5 12.80 18.5 15.01 18.5 15.01M21 12.01H8.50"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M16.5 8.00H18C19.41 8.00 20.12 8.00 20.56 7.56C21 7.12 21 6.41 21 5.00V3.50"/><path d="M3 12.00C3 7.03 7.03 3.00 12 3.00C15.57 3.00 18.09 4.73 20 7.08M21 12.00C21 16.97 16.97 21.00 12 21.00C8.43 21.00 5.91 19.27 4 16.92"/><path d="M7.5 16.00H6C4.59 16.00 3.88 16.00 3.44 16.44C3 16.88 3 17.59 3 19.00V20.50"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M11.10 3.00C7.45 3.01 5.54 3.10 4.32 4.32C3.00 5.64 3.00 7.76 3.00 12.00C3.00 16.24 3.00 18.36 4.32 19.68C5.64 21.00 7.76 21.00 12.00 21.00C16.24 21.00 18.36 21.00 19.68 19.68C20.90 18.46 20.99 16.55 21.00 12.90"/><path d="M20.56 3.50L11.05 13.06M20.56 3.50C20.06 3.00 16.73 3.05 16.03 3.06M20.56 3.50C21.05 3.99 21.00 7.32 20.99 8.03"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 7H6"/><path d="M3 17H9"/><path d="M18 17L21 17"/><path d="M15 7L21 7"/><path d="M6 7C6 6.07 6 5.60 6.15 5.23C6.36 4.74 6.74 4.36 7.23 4.15C7.60 4 8.07 4 9 4C9.93 4 10.40 4 10.77 4.15C11.26 4.36 11.64 4.74 11.85 5.23C12 5.60 12 6.07 12 7C12 7.93 12 8.40 11.85 8.77C11.64 9.26 11.26 9.64 10.77 9.85C10.40 10 9.93 10 9 10C8.07 10 7.60 10 7.23 9.85C6.74 9.64 6.36 9.26 6.15 8.77C6 8.40 6 7.93 6 7Z"/><path d="M12 17C12 16.07 12 15.60 12.15 15.23C12.36 14.74 12.74 14.36 13.23 14.15C13.60 14 14.07 14 15 14C15.93 14 16.40 14 16.77 14.15C17.26 14.36 17.64 14.74 17.85 15.23C18 15.60 18 16.07 18 17C18 17.93 18 18.40 17.85 18.77C17.64 19.26 17.26 19.64 16.77 19.85C16.40 20 15.93 20 15 20C14.07 20 13.60 20 13.23 19.85C12.74 19.64 12.36 19.26 12.15 18.77C12 18.40 12 17.93 12 17Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M18.85 16.37L19.5 6H4.5L5.15 16.37C5.32 19.04 5.40 20.37 6.26 21.19C7.13 22 8.47 22 11.14 22H12.86C15.53 22 16.87 22 17.74 21.19C18.60 20.37 18.68 19.04 18.85 16.37Z"/><path d="M16 6H21M16 6L15.38 4.34C15.00 3.34 14.81 2.83 14.44 2.50C14.32 2.40 14.19 2.31 14.05 2.23C13.61 2 13.07 2 12 2C10.93 2 10.39 2 9.95 2.23C9.81 2.31 9.68 2.40 9.56 2.50C9.19 2.83 9.00 3.34 8.62 4.34L8 6M16 6H8M3 6H8"/><path d="M9.5 11V17M14.5 11V17"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3.05 13C3.02 12.67 3 12.34 3 12C3 7.03 7.03 3 12 3C14.83 3 17.35 4.30 19 6.34M20.95 11C20.98 11.33 21 11.66 21 12C21 16.97 16.97 21 12 21C9.17 21 6.65 19.70 5 17.66"/><path d="M16 7H17C18.41 7 19.12 7 19.56 6.56C20 6.12 20 5.41 20 4V3"/><path d="M8 17H7C5.59 17 4.88 17 4.44 17.44C4 17.88 4 18.59 4 20V21"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M18 9.00C18 9.00 13.58 15 12 15C10.42 15 6 9 6 9"/></symbol>
   </defs></svg>
   <header class="mobile-head">
     <button id="menu-open" class="quiet" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg aria-hidden="true" class="icon"><use href="#i-panel"/></svg></button>
@@ -63,7 +101,7 @@
     <div class="side-group">
       <button id="dashboard" title="Dashboard" aria-label="Dashboard"><svg aria-hidden="true" class="icon"><use href="#i-grid"/></svg><span>Dashboard</span></button>
       <button id="project-nav" hidden title="Workspace" aria-label="Workspace"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg><span>Workspace</span></button>
-      <button id="agent-memory-open" hidden title="Agent memory" aria-label="Agent memory"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Agent memory</span></button>
+      <button id="agent-memory-open" hidden title="Agent memory" aria-label="Agent memory"><svg aria-hidden="true" class="icon"><use href="#i-memory"/></svg><span>Agent memory</span></button>
       <button data-page="pilot" title="Service catalog" aria-label="Service catalog"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Service catalog</span></button>
       <button data-page="recent" title="Recent files" aria-label="Recent files"><svg aria-hidden="true" class="icon"><use href="#i-recent"/></svg><span>Recent files</span></button>
       <button data-page="connections" title="Agent connections" aria-label="Agent connections"><svg aria-hidden="true" class="icon"><use href="#i-agent"/></svg><span>Agent connections</span></button>
@@ -76,9 +114,15 @@
 
   <main id="account" aria-labelledby="account-heading" hidden>
     <div class="account-shell">
-      <div class="dialog-head"><button class="quiet" id="account-close"><svg aria-hidden="true" class="icon"><use href="#i-back"/></svg>Return</button></div>
+      <div class="page-return"><button class="quiet" id="account-close"><svg aria-hidden="true" class="icon"><use href="#i-back"/></svg><span>Return</span></button></div>
       <section>
         <h1 id="account-heading" tabindex="-1"></h1>
+        <section id="project-picker" hidden aria-labelledby="picker-title">
+          <div class="section-tools"><h2 id="picker-title">Choose a repository</h2><button class="quiet" id="picker-connect">Connect repository</button></div>
+          <p id="picker-intro"></p>
+          <div id="picker-list"></div>
+          <p id="picker-status" role="status"></p>
+        </section>
         <div id="pilot-page" hidden>
           <p id="pilot-subtitle">Services, ownership and the work around them.</p>
           <div id="pilot-tabs" class="pilot-tabs" role="group" aria-label="Platform views"></div>
@@ -86,33 +130,37 @@
           <div id="pilot-content"></div>
         </div>
         <div id="recent-page" hidden>
+          <div class="section-tools"><h2>File history</h2><button class="quiet" id="recent-clear"><svg aria-hidden="true" class="icon"><use href="#i-trash"/></svg>Clear recent files</button></div>
+          <input type="search" id="recent-filter" aria-label="Filter recent files" placeholder="Find by name or path">
           <p id="recent-message"></p>
           <div id="recent-list"></div>
-          <button class="quiet" id="recent-clear">Clear recent files</button>
         </div>
         <div id="connections-page" hidden>
+          <div class="section-tools"><h2>Repository connections</h2><button class="quiet" id="connection-manage">Connect repository</button></div>
+          <input id="connection-filter" type="search" placeholder="Filter repositories" aria-label="Filter repository connections" hidden>
+          <div id="connection-list"></div>
           <div class="scope-note">
             <svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>
             <div><h2>Repository access</h2><p>Agents can read indexed source and shared memory across the connected repository. The current map filters do not restrict access.</p></div>
           </div>
-          <div id="connection-list"></div>
+
           <p role="status" id="connection-status"></p>
           <p id="connection-verified" role="status"></p>
           <div class="home-actions">
-            <button class="primary" id="connection-manage">Connect repository</button>
             <button class="quiet" id="agents" hidden>Workspace MCP URL</button>
           </div>
         </div>
         <div id="usage-page" hidden>
-          <p>Activity in this tab since reload. File opens exclude automatic selections, paging and refreshes.</p><div id="metrics"></div>
-          <h2>Open repository</h2>
-          <div id="usage-project"></div>
-          <button class="quiet" id="reset-usage">Reset activity</button>
+          <div class="section-tools"><h2>Session activity</h2><button class="quiet" id="reset-usage"><svg aria-hidden="true" class="icon"><use href="#i-reset"/></svg>Reset activity</button></div>
+          <div id="metrics"></div>
+          <p>Counts start when this tab loads. File opens exclude automatic selections, paging and refreshes.</p>
+          <h2>Activity log</h2>
+          <div id="activity-log"></div>
         </div>
         <div id="settings-page" hidden>
-          <p class="settings-intro">Manage your account, connections and workspace preferences.</p>
+          <div class="settings-account">
           <section class="settings-group" aria-labelledby="settings-account-title">
-            <h2 id="settings-account-title">Account</h2>
+            <h2 id="settings-account-title"><svg aria-hidden="true" class="icon"><use href="#i-user"/></svg>Account</h2>
         <div id="profile-page">
           <div class="setting settings-identity"><b id="avatar" aria-hidden="true">G</b><div><h3 id="profile-login">Guest</h3><p id="profile-description"></p></div>
           <a id="profile-signin" class="primary" href="/auth/sign-in">Sign in</a>
@@ -124,7 +172,7 @@
         </div>
           </section>
           <section class="settings-group" id="settings-organizations" aria-labelledby="settings-organizations-title" hidden>
-            <h2 id="settings-organizations-title">Organizations</h2>
+            <h2 id="settings-organizations-title"><svg aria-hidden="true" class="icon"><use href="#i-grid"/></svg>Organizations</h2>
             <p>Your NetGarage organizations are shared across connected NetGarage apps.</p>
             <div class="settings-actions">
               <a class="primary" id="settings-create-organization">Create organization</a>
@@ -132,18 +180,21 @@
             </div>
           </section>
           <section class="settings-group" aria-labelledby="settings-github-title">
-            <h2 id="settings-github-title">GitHub connection</h2>
+            <h2 id="settings-github-title"><svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>GitHub connection</h2>
             <p id="settings-github-status">Connect GitHub to choose your repositories.</p>
             <div class="settings-actions"><button class="quiet" id="profile-manage">Connect GitHub</button><button class="quiet" id="profile-github-disconnect" hidden>Disconnect GitHub</button></div>
           </section>
+          <div class="settings-signout"><button class="quiet" id="profile-signout" hidden><svg aria-hidden="true" class="icon"><use href="#i-logout"/></svg>Sign out</button></div>
+          </div>
+          <div class="settings-editor">
           <section class="settings-group" aria-labelledby="settings-preferences-title">
-            <h2 id="settings-preferences-title">Workspace preferences</h2>
+            <h2 id="settings-preferences-title"><svg aria-hidden="true" class="icon"><use href="#i-settings"/></svg>Workspace preferences</h2>
             <p>Preferences are saved in this browser.</p>
           <label class="setting">Default graph for new projects<select id="default-graph"></select></label>
           <label class="setting">Editor font size<select id="font-size"><option>11</option><option>12</option><option>13</option><option>14</option><option>16</option></select></label>
-          <label class="setting">Show line numbers<input id="numbers" type="checkbox"></label>
-          <label class="setting">Show graph grid<input id="grid" type="checkbox"></label>
-          <button id="restore-settings" class="quiet">Restore defaults</button>
+          <label class="setting">Show line numbers<input id="numbers" role="switch" type="checkbox"></label>
+          <label class="setting">Show graph grid<input id="grid" role="switch" type="checkbox"></label>
+          <button id="restore-settings" class="quiet"><svg aria-hidden="true" class="icon"><use href="#i-reset"/></svg>Restore defaults</button>
           </section>
           <details class="settings-group settings-shortcuts"><summary>Keyboard shortcuts</summary>
         <div id="shortcuts-page">
@@ -160,16 +211,22 @@
           <div class="setting">Clear search, restore panels, or return from a page <kbd>Esc</kbd></div>
         </div>
           </details>
-          <div class="settings-signout"><button class="quiet" id="profile-signout" hidden>Sign out</button></div>
+          </div>
         </div>
       </section>
+      <aside class="page-rail" id="context-rail" aria-label="Workspace details">
+        <h2 id="context-heading">Workspace</h2>
+        <div id="context-summary"></div>
+        <div id="context-links"></div>
+        <div id="catalog-setup"></div>
+      </aside>
     </div>
   </main>
 
   <main class="web-home" id="web-home">
     <div class="home-panel">
+      <div class="page-content">
       <section class="overview">
-        <p id="eyebrow">Personal workspace</p>
         <h1 id="home-title" tabindex="-1">Dashboard</h1>
         <p id="home-intro">Connect a GitHub repository to explore its files and dependencies.</p>
         <ol id="signin-steps" class="signin-steps" aria-label="Getting started" hidden>
@@ -181,14 +238,14 @@
           <a class="primary" id="home-sign-in" hidden href="/auth/sign-in">Sign in</a>
           <button class="primary" id="home-repositories" type="button" hidden><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg>Add repository</button>
           <button class="quiet" id="home-resume" type="button" hidden>Reopen last workspace</button>
-          <a class="quiet" id="home-create-organization" hidden>Create organization</a>
+
         </div>
         <p class="home-status" id="home-status" role="status"></p>
       </section>
       <section id="repo-dashboard" hidden aria-labelledby="dashboard-title">
-        <div class="diagram-actions"><h2 id="dashboard-title">Connected repositories</h2><button class="quiet" id="dashboard-refresh" type="button"><svg aria-hidden="true" class="icon"><use href="#i-refresh"/></svg>Refresh status</button></div>
+        <div class="diagram-actions"><h2 id="dashboard-title">Connected repositories</h2><button class="quiet" id="dashboard-refresh" type="button" aria-label="Refresh status" title="Refresh status"><svg aria-hidden="true" class="icon"><use href="#i-refresh"/></svg></button></div>
         <div class="repo-filter">
-          <input id="repo-query" aria-label="Search connected repositories" placeholder="Search repositories" type="search">
+          <label class="repo-search"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="repo-query" aria-label="Search connected repositories" placeholder="Search repos" type="search"></label>
           <select id="repo-state" aria-label="Sync status">
             <option value="">All statuses</option>
             <option value="ready">Up to date</option>
@@ -199,13 +256,29 @@
         </div>
         <p id="dashboard-message" role="status"></p>
         <ul id="dashboard-repos"></ul>
+        <div id="repo-empty" hidden>No matching repositories. <button class="quiet" id="clear-repo-filter">Clear filters</button></div>
       </section>
+      </div>
+      <aside class="page-rail" aria-label="Dashboard details">
+        <section id="sync-overview" hidden>
+          <h2>Index status</h2>
+          <div id="sync-meter" aria-hidden="true"></div>
+          <div id="sync-breakdown"></div>
+        </section>
+        <section>
+          <h2>Account</h2>
+          <div class="identity-row"><svg aria-hidden="true" class="icon"><use href="#i-user"/></svg><span id="eyebrow">Personal workspace</span></div>
+          <div class="identity-row" id="github-identity" hidden><svg aria-hidden="true" class="icon"><use href="#i-github"/></svg><span></span></div>
+          <button class="rail-link" id="dashboard-settings">Account settings<svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button>
+          <a class="rail-link" id="home-create-organization" hidden>Create organization<svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg></a>
+        </section>
+      </aside>
     </div>
   </main>
 
   <header class="project-bar">
-    <span id="page-context">Projects</span>
-    <button id="switch-project" title="Repository dashboard"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span id="repo-title"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+    <span id="page-context">Dashboard</span>
+    <button id="switch-project" title="Repository dashboard"><svg class="icon" aria-hidden="true"><use href="#i-repo"/></svg><span id="repo-title"></span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></button>
     <span id="repo-mode"></span>
     <button id="show-inspector" class="quiet" title="Show inspector" aria-label="Show inspector" hidden><svg class="icon" aria-hidden="true"><use href="#i-inspect"/></svg></button>
     <button class="quiet" id="agent-access" hidden><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>Connect agent</button>
@@ -218,7 +291,7 @@
         <div class="files-title"><h1><svg aria-hidden="true" class="icon"><use href="#i-folder"/></svg>Explorer</h1><span class="count" id="file-count">0</span><button class="quiet" id="file-location" type="button" disabled title="Reveal file" aria-label="Reveal file"><svg aria-hidden="true" class="icon"><use href="#i-target"/></svg></button><button class="quiet" id="collapse-folders" type="button" aria-label="Collapse all folders" title="Collapse all folders" disabled><svg aria-hidden="true" class="icon"><use href="#i-collapse"/></svg></button></div>
         <label class="filter-label" for="filter">Filter files or symbols</label>
         <div class="workspace-name" id="workspace-name"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span id="project-name"></span></div>
-        <div class="filter-box"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="filter" autocomplete="off" maxlength="200" placeholder="Search files or symbols"><kbd id="filter-shortcut" aria-hidden="true">/</kbd><button type="button" id="clear-filter" aria-label="Clear file search" hidden>×</button></div>
+        <div class="filter-box"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input id="filter" autocomplete="off" maxlength="200" placeholder="Search files or symbols"><kbd id="filter-shortcut" aria-hidden="true">/</kbd><button type="button" id="clear-filter" aria-label="Clear file search" hidden><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
         <label class="sr-only" for="language">Filter by language</label>
         <select id="language" title="Filter files by language"><option value="">All languages</option></select>
         <p id="file-results" hidden>Search results</p>
@@ -248,7 +321,7 @@
       <div id="mobile-map-results"></div>
       <p id="diagram-description" role="status"></p>
       <section class="trace-panel" id="trace-panel" aria-labelledby="trace-title" hidden>
-        <div class="diagram-actions"><h3 id="trace-title">Import path</h3><button class="quiet" id="close-trace" type="button">Dismiss</button></div>
+        <div class="diagram-actions"><h3 id="trace-title">Import path</h3><button class="quiet" id="close-trace" type="button" aria-label="Dismiss trace"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
         <p id="trace-status" tabindex="-1" role="status"></p>
         <ol id="trace-steps"></ol>
       </section>
@@ -260,13 +333,13 @@
             <select id="node-language" title="Filter map by language" aria-label="Graph language"></select>
             <button class="quiet map-find" title="Find on map" aria-label="Find on map"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
             <button type="button" id="graph-filters-toggle" class="quiet" aria-expanded="false" aria-controls="node-folder node-language">Filters</button>
-            <button type="reset" class="quiet" id="reset-network" aria-label="Clear graph filters" title="Clear graph filters" hidden>×</button>
+            <button type="reset" class="quiet" id="reset-network" aria-label="Clear graph filters" title="Clear graph filters" hidden><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
           </form>
           <div id="graph-feedback">
             <span id="graph-summary" role="status"></span>
 <div class="graph-assistance">          <details id="graph-help"><summary title="Map help" aria-label="Map help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help</span></summary><p id="graph-instructions">Select a file, then Open code. Solid green arrows point to imports. Dashed silver arrows come from importers. Nearby files have stronger structural connections: direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate; shared connections affect placement without adding import arrows. These are static relationships, not runtime calls. Drag to pan, scroll or pinch to zoom. Use ← → to select files, Enter to open code, F to center the selection and 0 to fit. Browse files offers the same selection as a list.</p></details><button type="button" id="browse-graph" class="quiet" title="Browse files" aria-label="Browse files"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Browse files</span></button></div>
           </div>
-          <div id="graph-matches" hidden><span id="graph-match-count" role="status"></span><button id="match-previous" class="quiet" aria-label="Previous matching file">←</button><button id="match-next" class="quiet" aria-label="Next matching file">→</button><button id="mobile-match-clear" class="quiet" type="button" aria-label="Clear map search">×</button></div>
+          <div id="graph-matches" hidden><span id="graph-match-count" role="status"></span><button id="match-previous" class="quiet" aria-label="Previous matching file"><svg aria-hidden="true" class="icon"><use href="#i-back"/></svg></button><button id="match-next" class="quiet" aria-label="Next matching file"><svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button><button id="mobile-match-clear" class="quiet" type="button" aria-label="Clear map search"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
           </div><div id="network-stage"><canvas title="Nearby files have stronger structural connections through direct or mutual imports and shared dependencies or importers. Thicker import lines indicate stronger connections. Spacing is approximate." aria-describedby="graph-instructions graph-summary" id="network-canvas" tabindex="0" aria-label="Repository network. Drag nodes, pan the background or scroll to zoom. Use left and right arrows to navigate files."></canvas>
           <div id="network-message"><p id="network-status" role="status"></p><button class="quiet" id="network-retry" hidden>Try again</button></div></div>
 
@@ -340,16 +413,16 @@
     <button data-pane="inspector"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg><span>Code</span></button>
     <button id="mobile-projects" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>Projects</span></button>
   </nav>
-  <dialog id="mobile-search-sheet" class="mobile-sheet" aria-labelledby="mobile-search-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-search-title">Find in map</h2><button class="quiet" data-close-sheet="mobile-search-sheet">Done</button></div><p class="sheet-intro">Search filenames or filter the visible connections.</p><div id="mobile-search-slot"></div><button class="primary sheet-primary" id="mobile-search-apply">Show on map</button></div></dialog>
-  <dialog id="mobile-map-sheet" class="mobile-sheet" aria-labelledby="mobile-map-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-map-title">Map tools</h2><button class="quiet" data-close-sheet="mobile-map-sheet">Done</button></div><div id="mobile-map-slot"></div></div></dialog>
-  <dialog id="mobile-file-sheet" class="mobile-sheet" aria-labelledby="mobile-file-title" aria-describedby="mobile-file-path mobile-file-counts"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-file-title">Selected file</h2><button class="quiet" data-close-sheet="mobile-file-sheet">Done</button></div><p id="mobile-file-path"></p><p id="mobile-file-counts"></p><div id="mobile-file-slot"></div><button class="quiet sheet-row" id="mobile-file-dependencies">Show dependencies</button><button class="quiet sheet-row" id="mobile-file-copy">Copy file path</button></div></dialog>
-  <dialog id="graph-files-dialog" aria-labelledby="graph-files-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="graph-files-title">Files in this graph</h2><button class="quiet" id="graph-files-close" aria-label="Close file browser">Close</button></div><label for="graph-file-query">Filter by filename or path</label><input id="graph-file-query" type="search" placeholder="e.g. src/auth" autocomplete="off"><p id="graph-file-count" role="status"></p><label for="graph-file-options">Select a file to see its relationships</label><select id="graph-file-options" size="8"></select><div id="graph-file-list" role="region" aria-label="Matching graph files"></div><p id="graph-file-relations" role="status"></p><div class="dialog-actions"><button class="primary" id="graph-file-open">Select in graph</button></div></div></dialog>
+  <dialog id="mobile-search-sheet" class="mobile-sheet" aria-labelledby="mobile-search-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-search-title">Find in map</h2><button class="quiet" data-close-sheet="mobile-search-sheet" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div><p class="sheet-intro">Search filenames or filter the visible connections.</p><div id="mobile-search-slot"></div><button class="primary sheet-primary" id="mobile-search-apply">Show on map</button></div></dialog>
+  <dialog id="mobile-map-sheet" class="mobile-sheet" aria-labelledby="mobile-map-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-map-title">Map tools</h2><button class="quiet" data-close-sheet="mobile-map-sheet" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div><div id="mobile-map-slot"></div></div></dialog>
+  <dialog id="mobile-file-sheet" class="mobile-sheet" aria-labelledby="mobile-file-title" aria-describedby="mobile-file-path mobile-file-counts"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-file-title">Selected file</h2><button class="quiet" data-close-sheet="mobile-file-sheet" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div><p id="mobile-file-path"></p><p id="mobile-file-counts"></p><div id="mobile-file-slot"></div><button class="quiet sheet-row" id="mobile-file-dependencies">Show dependencies</button><button class="quiet sheet-row" id="mobile-file-copy">Copy file path</button></div></dialog>
+  <dialog id="graph-files-dialog" aria-labelledby="graph-files-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="graph-files-title">Files in this graph</h2><button class="quiet" id="graph-files-close" aria-label="Close file browser"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div><label for="graph-file-query">Filter by filename or path</label><input id="graph-file-query" type="search" placeholder="e.g. src/auth" autocomplete="off"><p id="graph-file-count" role="status"></p><label for="graph-file-options">Select a file to see its relationships</label><select id="graph-file-options" size="8"></select><div id="graph-file-list" role="region" aria-label="Matching graph files"></div><p id="graph-file-relations" role="status"></p><div class="dialog-actions"><button class="primary" id="graph-file-open">Select in graph</button></div></div></dialog>
   <dialog id="agent-memory" aria-labelledby="agent-memory-title">
     <div class="dialog-inner">
-      <div class="dialog-head"><h2 id="agent-memory-title">Agent memory</h2><button class="quiet" id="agent-memory-close" type="button">Close</button></div>
+      <div class="dialog-head"><h2 id="agent-memory-title">Agent memory</h2><button class="quiet" id="agent-memory-close" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
       <form id="agent-memory-search">
         <label for="agent-memory-query">Search project notes</label>
-        <div class="diagram-actions"><input id="agent-memory-query" type="search" maxlength="200" autocomplete="off"><button class="quiet" type="submit">Search</button></div>
+        <div class="diagram-actions"><input id="agent-memory-query" type="search" maxlength="200" autocomplete="off"><button class="quiet" type="submit" aria-label="Search" title="Search"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg></button></div>
       </form>
       <p id="agent-memory-status" role="status"></p>
       <div id="agent-memory-notes"></div>
@@ -397,12 +470,12 @@
 
   <dialog id="handoff" aria-labelledby="handoff-title">
     <div class="dialog-inner">
-      <div class="dialog-head"><h2 id="handoff-title">Source handoff</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <div class="dialog-head"><h2 id="handoff-title">Source handoff</h2><form method="dialog"><button class="quiet" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></form></div>
       <p>Review the paths and index reference before sharing. Copying keeps this on your clipboard. No message is sent.</p>
       <label for="handoff-content">Context for your agent</label>
       <textarea id="handoff-content" readonly spellcheck="false"></textarea>
       <label><input type="checkbox" id="handoff-source"> Include the displayed source page</label>
-      <button class="primary" id="handoff-copy">Copy handoff</button>
+      <button class="primary" id="handoff-copy"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>Copy handoff</button>
       <p role="status" id="handoff-status"></p>
     </div>
   </dialog>
@@ -411,12 +484,12 @@
       <div class="dialog-head"><h2 id="agent-title">Connect a coding agent</h2><button class="quiet" id="close-agents" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
       <p>Use this MCP URL and the same workspace access token.</p>
       <label for="mcp-url">MCP URL</label>
-      <div class="copy-field"><input id="mcp-url" readonly><button id="copy-mcp" class="primary" type="button">Copy</button></div>
+      <div class="copy-field"><input id="mcp-url" readonly><button id="copy-mcp" class="primary" type="button" aria-label="Copy" title="Copy"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg></button></div>
     </div>
   </dialog>
   <dialog id="coverage-details" aria-labelledby="coverage-title">
     <div class="dialog-inner">
-      <div class="dialog-head"><h2 id="coverage-title">Index coverage</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <div class="dialog-head"><h2 id="coverage-title">Index coverage</h2><form method="dialog"><button class="quiet" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></form></div>
       <div id="coverage-summary"></div>
       <p>Ignored paths and symlinks are excluded. Files over 512 KiB are skipped. Unresolved imports can include external libraries.</p>
       <h3>Unsupported source files</h3>
@@ -436,16 +509,27 @@
       <button class="quiet" id="agent-check" type="button">Check workspace access</button>
       <button class="primary" id="web-agent-create" type="button">Create connection</button>
       <div id="web-agent-result" hidden>
-        <button class="primary" id="web-agent-copy-prompt" type="button">Copy setup prompt</button>
+        <button class="primary" id="web-agent-copy-prompt" type="button"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>Copy setup prompt</button>
         <p>The prompt contains your connection credential. Paste it only into an agent you trust. Clients without setup access will provide manual instructions.</p>
         <details><summary>View setup prompt</summary><textarea id="web-agent-prompt" aria-label="Agent setup prompt" readonly rows="8"></textarea></details>
         <label for="web-agent-url">MCP endpoint</label><input id="web-agent-url" readonly>
         <label for="web-agent-token">Bearer credential</label><input id="web-agent-token" readonly type="password">
-        <button class="quiet" id="web-agent-copy" type="button">Copy credential</button>
+        <button class="quiet" id="web-agent-copy" type="button"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>Copy credential</button>
       </div>
       <p id="web-agent-message" role="status"></p>
       <ul id="web-agent-list"></ul>
     </div>
+  </dialog>
+  <dialog id="disconnect-alert" role="alertdialog" aria-labelledby="disconnect-title" aria-describedby="disconnect-impact">
+    <form method="dialog" class="dialog-inner">
+      <svg aria-hidden="true" class="icon"><use href="#i-warning"/></svg>
+      <h2 id="disconnect-title"></h2>
+      <p id="disconnect-impact">Everyone will lose the saved index, shared notes, agent access and receipts for this repository. Files on GitHub will stay intact.</p>
+      <div class="dialog-actions">
+        <button class="quiet" value="cancel" autofocus>Cancel</button>
+        <button class="quiet disconnect" value="disconnect">Disconnect</button>
+      </div>
+    </form>
   </dialog>
   <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 </body>

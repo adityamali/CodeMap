@@ -196,7 +196,7 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#selection-name')).toHaveText('a.md');
             if (mobile) { await page.locator('#menu-open').click(); }
             await page.locator('[data-page=pilot]').click();
-            await expect(page.getByText('Your first useful result', { exact: true })).toBeVisible();
+            await expect(page.getByText('Repository setup', { exact: true })).toBeVisible();
             await page.getByRole('button', { name: 'Add component', exact: true }).click();
             await page.getByLabel('Component name', { exact: true }).fill('Pilot service');
             await page.getByLabel('Owner · team or person').fill('Platform');
@@ -244,7 +244,7 @@ for (const mobile of [false, true]) {
 for (const mobile of [false, true]) {
     test.describe(mobile ? 'Phone' : 'Desktop', () => {
         test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
-        test('GitHub picker, graph, agent grant and revocation with simulated GitHub', async ({ page }) => {
+        test('GitHub picker, graph, agent grant and revocation with simulated GitHub', async ({ page, browserName }) => {
             const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
             const repo = { id: 'gh-1-2', repository: 'team/store', revision: '12345678', state: 'ready', admin: true };
             let agents = [];
@@ -287,7 +287,7 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#web-agent-prompt')).toHaveValue(/temporary-test-value/);
             await expect(page.locator('#web-agent-prompt')).toHaveValue(/read-only repository overview/);
             await expect(page.locator('#web-agent-message')).toContainText('survives logout and deployments');
-            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.context().grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
             await press('#web-agent-copy-prompt');
             const setupPrompt = await page.evaluate(() => navigator.clipboard.readText());
             expect(setupPrompt).toContain('Authorization header: Bearer temporary-test-value');
@@ -438,6 +438,28 @@ for (const mobile of [false, true]) {
                 await expect(page.locator('#source')).toBeVisible();
                 await expect(page.locator('#file-name')).toHaveText('orders.py');
             });
+            test('custom graph menus work on touch and Escape closes only the open menu', async ({ page }) => {
+                await openCheckout(page);
+                const graph = page.getByRole('combobox', { name: 'Graph view' });
+                await graph.tap();
+                await page.getByRole('option', { name: 'Dependencies' }).tap();
+                await expect(graph).toHaveText('Dependencies');
+                await graph.tap();
+                await page.getByRole('option', { name: 'Network' }).tap();
+                await page.locator('#mobile-map-search').tap();
+                const language = page.getByRole('combobox', { name: 'Graph language' });
+                await language.tap();
+                await expect(page.getByRole('listbox')).toBeVisible();
+                await language.press('Escape');
+                await expect(page.getByRole('listbox')).toBeHidden();
+                await expect(page.locator('#mobile-search-sheet')).toBeVisible();
+                await language.tap();
+                await page.getByRole('option', { name: 'Python' }).tap();
+                await expect(language).toContainText('Python');
+                await page.locator('#reset-network').tap();
+                await expect(page.locator('#node-language')).toHaveValue('');
+                await expect(language).not.toContainText('Python');
+            });
             test('search sheets fit a reduced viewport and return controls to desktop', async ({ page }) => {
                 await openCheckout(page);
                 await page.locator('#mobile-map-search').tap();
@@ -495,7 +517,8 @@ for (const mobile of [false, true]) {
                 await expect(page.locator('#code-tab')).toHaveAttribute('aria-selected','true');
                 await expect(page.locator('#file-name')).toHaveText('orders.py');
             });
-            test('two finger pinch zooms and touch cancellation does not change selection', async ({ page, context }) => {
+            test('two finger pinch zooms and touch cancellation does not change selection', async ({ page, context, browserName }) => {
+                test.skip(browserName !== 'chromium', 'Two-finger touch injection requires the Chrome DevTools Protocol.');
                 await openCheckout(page);
                 const client = await context.newCDPSession(page);
                 const box = await page.locator('#network-canvas').boundingBox();
@@ -809,4 +832,140 @@ test('signed-out visitors see only the account entry page on desktop and phone',
         gateway.closeAllConnections(); await new Promise(resolve => gateway.close(resolve));
         app?.close();
     }
+});
+
+test('dashboard filters, project picker and page layouts stay usable across widths', async ({ page }) => {
+    const repositories = ['ready', 'queued', 'stale'].map((state, i) => ({
+        id: 'gh-1-' + (i + 1), repository: ['team/orders', 'team/gateway', 'team/checkout'][i],
+        revision: 'abcdef012345', admin: true, state
+    }));
+    await page.route('**/github/ui/**', route => route.fulfill({ json: route.request().url().includes('dashboard')
+        ? { repositories } : { enabled: true, browserOnly: true, login: 'reader' } }));
+    await page.goto(base + '/?view=dashboard');
+    await expect(page.locator('#dashboard-repos li')).toHaveCount(3);
+    await page.locator('#sync-breakdown button').filter({ hasText: 'Needs attention' }).click();
+    await expect(page.locator('.repo-card:visible h3')).toHaveText('team/checkout');
+    await page.locator('#repo-query').fill('orders');
+    await page.locator('#clear-repo-filter').click();
+    await expect(page.locator('.repo-card:visible')).toHaveCount(3);
+    for (const width of [1360, 920, 390, 320]) {
+        await page.setViewportSize({ width, height: 820 });
+        for (const name of ['dashboard', 'connections', 'recent', 'pilot', 'usage', 'settings']) {
+            if (width <= 730) { await page.locator('#menu-open').click(); }
+            await page.locator(name === 'dashboard' ? '#dashboard' : '[data-page=' + name + ']').click();
+            const surface = page.locator(name === 'dashboard' ? '#web-home' : '#account');
+            await expect(surface).toBeVisible();
+            if (name === 'dashboard') { await expect(page.locator('#home-repositories')).toBeVisible(); }
+            if (name === 'recent' || name === 'pilot') { await expect(page.locator('#picker-list button')).toHaveCount(3); }
+            if (name === 'connections') {
+                await page.locator('#connection-filter').fill('orders');
+                await expect(page.locator('#connection-list .setting:visible')).toHaveCount(1);
+            }
+            expect(await surface.evaluate(el => el.scrollWidth - el.clientWidth), name + ' at ' + width).toBeLessThanOrEqual(1);
+        }
+    }
+});
+
+test('recent files restore selection and icon dismissals retain accessible names', async ({ page }) => {
+    await openCheckout(page);
+    await page.locator('#file-list [data-folder="app"]').click();
+    await page.locator('#file-list [data-path="app/orders.py"]').click();
+    await expect(page.locator('#file-name')).toHaveText('orders.py');
+    await page.locator('[data-page=usage]').click();
+    await expect(page.locator('#activity-log')).toContainText('app/orders.py');
+    await page.locator('#reset-usage').click();
+    await expect(page.locator('#activity-log .activity-entry')).toHaveCount(0);
+    await page.locator('#dashboard').click();
+    await page.locator('[data-page=recent]').click();
+    await page.locator('#recent-filter').fill('app/orders');
+    await page.locator('#recent-list button').click();
+    await expect(page.locator('#workspace')).toBeVisible();
+    await expect(page.locator('#file-name')).toHaveText('orders.py');
+    const controls = page.locator('dialog .dialog-head button, #close-trace, #hide-inspector, [data-tab-action^="close:"]');
+    expect(await controls.count()).toBeGreaterThan(10);
+    expect(await controls.evaluateAll(nodes => nodes.every(button => button.getAttribute('aria-label') &&
+        !button.textContent.trim() && button.querySelector('use[href="#i-close"]')))).toBe(true);
+    await page.locator('#agent-memory-open').click();
+    await page.locator('#agent-memory-close').click();
+    await expect(page.locator('#agent-memory')).toBeHidden();
+});
+
+test('status feedback, Escape and destructive confirmation work with reduced motion', async ({ page }) => {
+    const states = ['ready', 'pending', 'stale', 'error'];
+    const repositories = states.map((state, index) => ({ id: 'gh-1-' + (index + 1), state,
+        admin: true, repository: 'team/' + state, revision: 'abcdef012345' }));
+    let removals = 0;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/github/ui/session', route => route.fulfill({ json: { enabled: true, login: 'owner' } }));
+    await page.route('**/github/ui/dashboard', route => route.fulfill({ json: { repositories } }));
+    await page.route('**/github/ui/disconnect*', route => {
+        removals++;
+        repositories.shift();
+        return route.fulfill({ json: {} });
+    });
+    await page.goto(base + '/?view=dashboard');
+    const badges = page.locator('.sync-state');
+    await expect(badges).toHaveText(['Up to date', 'Waiting to index', 'Update failed · previous index available', 'Index failed']);
+    expect(await badges.evaluateAll(nodes => nodes.map(node => node.querySelector('use').getAttribute('href'))))
+        .toEqual(['#i-success', '#i-progress', '#i-warning', '#i-error']);
+    const remove = page.locator('.repo-card .disconnect').first();
+    await remove.click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toHaveAccessibleName('Disconnect team/ready for everyone?');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(dialog).toHaveCSS('animation-name', 'none');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(remove).toBeFocused();
+    await remove.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    expect(removals).toBe(0);
+    await remove.click();
+    await dialog.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(badges).toHaveCount(3);
+    expect(removals).toBe(1);
+    await page.locator('[data-page=connections]').click();
+    const filter = page.locator('#connection-filter');
+    await filter.fill('stale');
+    await filter.press('Escape');
+    await expect(filter).toHaveValue('');
+    await expect(page.locator('#connections-page')).toBeVisible();
+});
+
+test('custom menus commit, cancel and reflect restored preferences', async ({ page }) => {
+    const repositories = ['ready', 'queued'].map((state, i) => ({
+        id: 'gh-1-' + (i + 1), repository: 'team/' + state, state, revision: 'abcdef012345'
+    }));
+    await page.route('**/github/ui/**', route => route.fulfill({ json: route.request().url().includes('dashboard')
+        ? { repositories } : { enabled: true, browserOnly: true, login: 'reader' } }));
+    await page.goto(base + '/?view=dashboard');
+    const status = page.getByRole('combobox', { name: 'Sync status' });
+    await status.click();
+    await status.press('ArrowDown');
+    await status.press('Escape');
+    await expect(status).toBeFocused();
+    await expect(status).toHaveText('All statuses');
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await status.click();
+    await page.getByRole('option', { name: 'Up to date' }).click();
+    await expect(page.locator('.repo-card:visible h3')).toHaveText('team/ready');
+    await status.press('i');
+    await status.press('Enter');
+    await expect(page.locator('.repo-card:visible h3')).toHaveText('team/queued');
+    await page.locator('#repo-query').fill('absent');
+    await page.locator('#clear-repo-filter').click();
+    await expect(status).toHaveText('All statuses');
+    await page.locator('[data-page=settings]').click();
+    const font = page.getByRole('combobox', { name: 'Editor font size' });
+    await font.click();
+    await font.press('End');
+    await font.press('Enter');
+    await expect(font).toHaveText('16');
+    await expect(page.locator('#source')).toHaveCSS('font-size', '16px');
+    await page.locator('#restore-settings').click();
+    await expect(font).toHaveText('13');
+    await font.click();
+    await font.press('Tab');
+    await expect(page.getByRole('listbox')).toBeHidden();
 });

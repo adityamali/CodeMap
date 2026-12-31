@@ -172,6 +172,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     search.addEventListener('reset', event => {
         event.preventDefault();
         folder.value = language.value = find.value = '';
+        language.dispatchEvent(new Event('input'));
         folder.dispatchEvent(new Event('change'));
         find.focus();
     });

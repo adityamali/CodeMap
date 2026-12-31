@@ -347,7 +347,7 @@ test('the workspace and every app asset require a session, including after logou
         assert.match(response.headers.get('location')!, /^\/auth\/login\?/);
         assert.equal(await response.text(), '');
     }
-    for (const path of ['/workbench.js', '/workbench.css', '/mobile.css']) {
+    for (const path of ['/workbench.js', '/workbench.css', '/mobile.css', '/pages.css']) {
         const response = await f.call(path);
         assert.equal(response.status, 401);
         assert.equal((await response.json()).code, 'sign_in_required');
@@ -366,7 +366,7 @@ test('the workspace and every app asset require a session, including after logou
     assert.equal((await (await f.login('alice', '', undefined, destination)).finish()).headers.get('location'), destination);
     assert.equal((await f.call('/healthz')).status, 200);
     const session = cookie(await (await f.login()).finish(), '__Host-codemap-session')!;
-    for (const path of ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css']) {
+    for (const path of ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css', '/pages.css']) {
         const response = await f.call(path, session);
         assert.equal(response.status, 200);
         assert.match(response.headers.get('cache-control')!, /private, no-store/);

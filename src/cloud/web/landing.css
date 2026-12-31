@@ -31,7 +31,7 @@ h1 { font-size: clamp(48px, 6.6vw, 84px); line-height: 1.04; font-weight: 400; l
 span, .features a { color: var(--green); }
 p { color: var(--muted); }
 .hero p { font-size: 19px; max-width: 580px; margin: 24px auto 0; text-wrap: balance; }
-.hero .error { font-size: 15px; color: var(--ink); }
+.hero .error { font-size: 15px; color: #ff8985; }
 .actions { justify-content: center; gap: 12px; margin-top: 32px; }
 .actions .button { min-height: 46px; }
 fieldset { padding: 16px 0 0; margin: 0; min-width: 0; border: 1px solid #393939; border-radius: 16px; overflow: hidden; }
@@ -92,4 +92,9 @@ footer { border-top: 1px solid var(--line); justify-content: space-between; font
   .graph { min-height: 244px; }
   .graph code { padding: 9px 6px; font-size: clamp(10px, 2.8vw, 13px); }
   .graph code::before { display: none; }
+}
+:is(a, label):active { filter: brightness(.78); }
+@media (pointer:coarse), (max-width:600px) {
+  nav a, footer a { display:inline-flex; align-items:center; min-height:44px; }
+  label, .features a { min-height:44px; }
 }
