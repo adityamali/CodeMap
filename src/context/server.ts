@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { ContextIndex } from './ContextIndex';
 import { ContextService } from './ContextService';
-import { memoryInputSchema } from './Memory';
+import { captureSchema, memoryInputSchema } from './Memory';
 import { rangeSchema } from './Evidence';
 import { agentInstructions } from './connections';
 import { impactSchema } from './Impact';
@@ -44,20 +44,30 @@ export function createContextServer(index: ContextIndex, compact = false, {
         catch (error) { return { isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : 'Context retrieval failed' }] }; }
     };
     server.registerTool('codemap_context', {
-        description: 'Start project exploration here. Send task questions in queries for source and memory evidence. Before editing, use impact with a file or symbol to find callers, related tests, and stale findings. Session-aware receipts avoid repeating evidence; remember saves a finding; reset after compaction.',
+        description: 'Start project exploration here. Send task topics in queries to recall previous decisions, requirements, investigations and source evidence. After useful project work, save concise reusable context with capture if this connection has write access. Before editing, use impact with a file or symbol to find callers, related tests, and stale findings. Session-aware receipts avoid repeating evidence; reset after compaction.',
         inputSchema: { query: z.string().max(1000).default(''), queries: z.array(z.string().max(1000)).max(6).optional(),
             ranges: z.array(rangeSchema).max(12).optional(), evidence: z.boolean().default(true), agent: z.string().trim().min(1).max(100).optional(),
-            impact: impactSchema.optional(), remember: memoryInputSchema.optional(), reset: z.boolean().optional(), budget: budget.default(6000), sessionId, ackReceipt },
+            impact: impactSchema.optional(), remember: memoryInputSchema.optional(),
+            capture: captureSchema.optional().describe('Save 1–8 shareable project notes in one call, with sources when verified. Call separately from retrieval. Exclude secrets, private conversation, and raw transcripts.'),
+            reset: z.boolean().optional(), budget: budget.default(6000), sessionId, ackReceipt },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-    }, ({ query, queries, ranges, evidence, agent, impact, remember, reset, budget, sessionId, ackReceipt }) => respond(async () => {
-        if (remember && !canWrite()) { throw new Error("Shared memory is read-only"); }
-        if (impact && (query || queries?.length || ranges?.length || reset || remember)) {
-            throw new Error('Send impact separately from queries, source ranges, reset, or remember');
+    }, ({ query, queries, ranges, evidence, agent, impact, remember, capture, reset, budget, sessionId, ackReceipt }) => respond(async () => {
+        if ((remember || capture) && !canWrite()) { throw new Error('Shared memory is read-only'); }
+        const retrieval = !!(query || queries?.length || ranges?.length);
+        if (impact && (retrieval || reset || remember || capture)) {
+            throw new Error('Send impact separately from queries, source ranges, reset, or memory writes');
         }
-        if (autoSession && !sessionId && !reset && !remember && !ackReceipt) {
+        if (capture && (retrieval || reset || remember)) {
+            throw new Error('Send capture separately from queries, source ranges, reset, or remember');
+        }
+        if ((autoSession || capture) && !sessionId && !reset && !remember && !ackReceipt) {
             sessionId = (await service.sessions.open(agent ?? 'connected agent')).sessionId;
         }
         await acknowledge(sessionId, ackReceipt);
+        if (capture) {
+            if (!sessionId) { throw new Error('capture requires a session when acknowledging a receipt'); }
+            return JSON.stringify({ sessionId, ...await service.memory.capture(capture, sessionId, await index.refresh()) });
+        }
         if (reset) {
             if (!sessionId) { throw new Error('reset requires sessionId'); }
             return JSON.stringify(await service.sessions.reset(sessionId));
@@ -106,7 +116,7 @@ export function createContextServer(index: ContextIndex, compact = false, {
         return JSON.stringify(await service.sessions.acknowledge(sessionId, receipt));
     }));
     server.registerTool('codemap_memory', {
-        description: 'Share source-linked decisions, findings, and handoffs across agents in this project. Current memories appear in context search. Changed sources make them stale; excluded/missing sources redact them. For chunked results concatenate chunk strings using nextCursor as cursor, then parse JSON. Search pages contain up to 20 results, advance offset by 20. Put/delete need own sessionId; updates/deletes require expectedRevision.',
+        description: 'Search and manage shared project context from prior agent sessions. Search includes current source-linked memories and uncited conversation notes. Changed sources make memories stale; excluded/missing sources redact them. For chunked results concatenate chunk strings using nextCursor as cursor, then parse JSON. Search pages contain up to 20 results, advance offset by 20. Put/delete need own sessionId; updates/deletes require expectedRevision.',
         inputSchema: { action: z.enum(['search', 'get', 'put', 'delete']), query: z.string().max(1000).default(''),
             id: z.string().uuid().optional(), expectedRevision: z.number().int().positive().optional(), sessionId,
             cursor: z.number().int().nonnegative().default(0), offset: z.number().int().nonnegative().default(0),

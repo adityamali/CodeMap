@@ -76,6 +76,8 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
                 break;
             case 'indexContext':
             case 'queryContext':
+            case 'importChatHistory':
+            case 'showAgentMemory':
             case 'connectAgent':
                 await vscode.commands.executeCommand(`codemap.${message.command}`);
                 break;
@@ -259,6 +261,8 @@ export class ArchitectureViewProvider implements vscode.WebviewViewProvider {
                     <p>Local project context for your coding agents. No API key needed.</p>
                     <button class="glass-button" id="btnIndexContext">Index Project</button>
                     <button class="glass-button" id="btnQueryContext">Find Context</button>
+                    <button class="glass-button" id="btnImportChatHistory">Import Codex and Claude Code Chats</button>
+                    <button class="glass-button" id="btnShowAgentMemory">Browse Agent Memory</button>
                     <button class="glass-button" id="btnConnectAgent">Connect an Agent</button>
                 </div>
 

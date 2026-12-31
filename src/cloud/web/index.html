@@ -62,6 +62,7 @@
     <div class="side-group">
       <button id="dashboard" title="Dashboard" aria-label="Dashboard"><svg aria-hidden="true" class="icon"><use href="#i-grid"/></svg><span>Dashboard</span></button>
       <button id="project-nav" hidden title="Workspace" aria-label="Workspace"><svg aria-hidden="true" class="icon"><use href="#i-graph"/></svg><span>Workspace</span></button>
+      <button id="agent-memory-open" hidden title="Agent memory" aria-label="Agent memory"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Agent memory</span></button>
       <button data-page="pilot" title="Service catalog" aria-label="Service catalog"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg><span>Service catalog</span></button>
       <button data-page="recent" title="Recent files" aria-label="Recent files"><svg aria-hidden="true" class="icon"><use href="#i-recent"/></svg><span>Recent files</span></button>
       <button data-page="connections" title="Agent connections" aria-label="Agent connections"><svg aria-hidden="true" class="icon"><use href="#i-agent"/></svg><span>Agent connections</span></button>
@@ -342,6 +343,18 @@
   <dialog id="mobile-map-sheet" class="mobile-sheet" aria-labelledby="mobile-map-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-map-title">Map tools</h2><button class="quiet" data-close-sheet="mobile-map-sheet">Done</button></div><div id="mobile-map-slot"></div></div></dialog>
   <dialog id="mobile-file-sheet" class="mobile-sheet" aria-labelledby="mobile-file-title" aria-describedby="mobile-file-path mobile-file-counts"><div class="dialog-inner"><div class="dialog-head"><h2 id="mobile-file-title">Selected file</h2><button class="quiet" data-close-sheet="mobile-file-sheet">Done</button></div><p id="mobile-file-path"></p><p id="mobile-file-counts"></p><div id="mobile-file-slot"></div><button class="quiet sheet-row" id="mobile-file-dependencies">Show dependencies</button><button class="quiet sheet-row" id="mobile-file-copy">Copy file path</button></div></dialog>
   <dialog id="graph-files-dialog" aria-labelledby="graph-files-title"><div class="dialog-inner"><div class="dialog-head"><h2 id="graph-files-title">Files in this graph</h2><button class="quiet" id="graph-files-close" aria-label="Close file browser">Close</button></div><label for="graph-file-query">Filter by filename or path</label><input id="graph-file-query" type="search" placeholder="e.g. src/auth" autocomplete="off"><p id="graph-file-count" role="status"></p><label for="graph-file-options">Select a file to see its relationships</label><select id="graph-file-options" size="8"></select><div id="graph-file-list" role="region" aria-label="Matching graph files"></div><p id="graph-file-relations" role="status"></p><div class="dialog-actions"><button class="primary" id="graph-file-open">Select in graph</button></div></div></dialog>
+  <dialog id="agent-memory" aria-labelledby="agent-memory-title">
+    <div class="dialog-inner">
+      <div class="dialog-head"><h2 id="agent-memory-title">Agent memory</h2><button class="quiet" id="agent-memory-close" type="button">Close</button></div>
+      <form id="agent-memory-search">
+        <label for="agent-memory-query">Search project notes</label>
+        <div class="diagram-actions"><input id="agent-memory-query" type="search" maxlength="200" autocomplete="off"><button class="quiet" type="submit">Search</button></div>
+      </form>
+      <p id="agent-memory-status" role="status"></p>
+      <div id="agent-memory-notes"></div>
+      <button class="quiet" id="agent-memory-more" type="button" hidden>Load more notes</button>
+    </div>
+  </dialog>
   <dialog id="connect-dialog" aria-labelledby="connect-title">
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="connect-title">Connect a workspace</h2><button class="quiet" id="close-connect" type="button" aria-label="Close"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>

@@ -1015,6 +1015,13 @@ dialog::backdrop { background:#00000066; backdrop-filter:blur(5px); }
 .dialog-inner input[type=checkbox] { width:17px; height:17px; flex:none; min-height:17px; accent-color:var(--accent); }
 #handoff-content { width:100%; background:var(--base); color:var(--ink); font:12px/1.65 var(--code); resize:vertical; height:min(32dvh, 320px); border:1px solid var(--border); border-radius:14px; padding:14px; }
 #handoff-status:empty { display:none; }
+#agent-memory { max-width:min(640px, 100% - 24px); }
+#agent-memory-query { min-width:0; flex:1; }
+.agent-note { border-top:1px solid var(--border); padding:14px 0; overflow-wrap:anywhere; }
+.agent-note h3 { margin:0; font-size:15px; }
+.agent-note .agent-note-meta, .agent-note-sources { font-size:12px; }
+.agent-note .agent-note-body { color:var(--ink); white-space:pre-wrap; }
+.agent-note p { margin:6px 0 0; }
 #notice { background:#182230; color:white; border:0; border-radius:16px; }
 #account, .web-home { background:transparent; }
 #home-title, #account-heading { font-size:32px; font-weight:600; letter-spacing:-.045em; }

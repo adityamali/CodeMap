@@ -4,22 +4,27 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ContextSnapshot } from './ContextIndex';
 import { contextUnit, Sessions } from './Sessions';
-import { existingStorageDirectory, isMissing, publish, readJson, requireId, storageDirectory, uuidPattern } from './Store';
-import { terms } from './retrieve';
+import { digest, existingStorageDirectory, isMissing, publish, readJson, storageDirectory } from './Store';
+import { queryTerms, terms } from './retrieve';
 import { snapshotFiles } from './SnapshotFiles';
 
 export const memorySourceSchema = z.object({ path: z.string().min(1).max(1000), start: z.number().int().positive(), end: z.number().int().positive() });
+const memoryIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[48][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const memoryInputSchema = z.object({ title: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(4000),
-    kind: z.enum(['decision', 'finding', 'handoff']), sources: z.array(memorySourceSchema).min(1).max(8) });
+    kind: z.enum(['decision', 'finding', 'handoff', 'requirement', 'investigation', 'workflow', 'open-question']),
+    sources: z.array(memorySourceSchema).max(8).default([]) });
+export const captureSchema = z.array(memoryInputSchema).min(1).max(8);
 const memorySchema = memoryInputSchema.extend({ version: z.literal(1), id: z.string().uuid(), revision: z.number().int().positive(),
     author: z.string(), principal: z.string().optional(), updated: z.number(), deleted: z.boolean(), sources: z.array(memorySourceSchema.extend({ hash: z.string().regex(/^[a-f0-9]{64}$/) })) });
 export type MemoryRecord = z.infer<typeof memorySchema>;
+type MemoryInput = z.input<typeof memoryInputSchema>;
+class MemoryConflict extends Error {}
 
 export class Memory {
     constructor(private root: string, private policy?: { shared?: import('./SharedState').SharedState; principal?: string; canWrite: () => boolean }) {}
 
     private async readRecord(id: string): Promise<MemoryRecord | undefined> {
-        requireId(id);
+        if (!memoryIdPattern.test(id)) { throw new Error('Invalid memory ID'); }
         if (this.policy?.shared) {
             const data = await this.policy.shared.memory.get(id);
             if (!data) { return; }
@@ -45,7 +50,8 @@ export class Memory {
         return record;
     }
 
-    freshness(record: MemoryRecord, snapshot: ContextSnapshot): 'current' | 'stale' | 'unavailable' {
+    freshness(record: MemoryRecord, snapshot: ContextSnapshot): 'current' | 'uncited' | 'stale' | 'unavailable' {
+        if (!record.sources.length) { return 'uncited'; }
         const files = snapshotFiles(snapshot).byPath;
         if (record.sources.some(source => !files.has(source.path))) { return 'unavailable'; }
         return record.sources.every(source => files.get(source.path)?.hash === source.hash) ? 'current' : 'stale';
@@ -74,7 +80,7 @@ export class Memory {
         }
         const directory = await storageDirectory(this.root, 'memory');
         for (const id of await fs.readdir(directory)) {
-            if (!uuidPattern.test(id)) { continue; }
+            if (!memoryIdPattern.test(id)) { continue; }
             const record = await this.readRecord(id);
             if (record && !record.deleted) { yield record; }
         }
@@ -83,14 +89,15 @@ export class Memory {
     async searchMany(queries: string[], snapshot: ContextSnapshot, includeStale = false, offset = 0, limit = 20): Promise<MemoryRecord[][]> {
         z.array(z.string().max(1000)).parse(queries);
         z.number().int().nonnegative().parse(offset);
-        const words = queries.map(terms);
+        const words = queries.map(queryTerms);
         const ranked: Array<Array<{ record: MemoryRecord; score: number }>> = queries.map(() => []);
         for await (const record of this.records()) {
             const freshness = this.freshness(record, snapshot);
-            if (freshness === 'unavailable' || (!includeStale && freshness !== 'current')) { continue; }
-            const text = new Set(terms(`${record.title} ${record.body} ${record.sources.map(source => source.path).join(' ')}`));
+            if (freshness === 'unavailable' || (!includeStale && freshness === 'stale')) { continue; }
+            const title = new Set(terms(record.title));
+            const text = new Set(terms(`${record.body} ${record.sources.map(source => source.path).join(' ')}`));
             words.forEach((queryWords, index) => {
-                const score = queryWords.reduce((total, word) => total + (text.has(word) ? 1 : 0), 0);
+                const score = queryWords.reduce((total, word) => total + (title.has(word) ? 2 : text.has(word) ? 1 : 0), 0);
                 if (!queries[index].trim() || score > 0) { ranked[index].push({ record, score }); }
             });
         }
@@ -106,14 +113,45 @@ export class Memory {
         return stale.sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id));
     }
 
-    async put(input: z.infer<typeof memoryInputSchema>, sessionId: string, snapshot: ContextSnapshot, id?: string, expectedRevision?: number) {
-        const valid = memoryInputSchema.parse(input);
-        const { agent } = await new Sessions(this.root, this.policy?.shared).session(sessionId);
-        const sources = valid.sources.map(source => {
+    private withSourceHashes(input: z.output<typeof memoryInputSchema>, snapshot: ContextSnapshot) {
+        const sources = input.sources.map(source => {
             const file = snapshotFiles(snapshot).byPath.get(source.path);
             if (!file || source.end < source.start || source.end > file.lines) { throw new Error('Memory sources must reference valid ranges in currently indexed files'); }
             return { ...source, hash: file.hash };
         });
+        return { ...input, sources };
+    }
+
+    async capture(entries: MemoryInput[], sessionId: string, snapshot: ContextSnapshot) {
+        const { agent } = await new Sessions(this.root, this.policy?.shared).session(sessionId);
+        if (this.policy && !this.policy.canWrite()) { throw new Error('Shared memory is read-only or the grant expired'); }
+        const prepared = captureSchema.parse(entries).map(entry => this.withSourceHashes(entry, snapshot));
+        const saved = [];
+        for (const entry of prepared) {
+            // Stable across sessions and retries. UUID version 8 carries the content fingerprint.
+            const citations = entry.sources.map(source => JSON.stringify(source)).sort();
+            const hash = digest(JSON.stringify([entry.kind, entry.title, entry.body, citations]));
+            const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+            let existing = await this.readRecord(id);
+            if (!existing) {
+                const record: MemoryRecord = { ...entry, version: 1, id, revision: 1, author: agent, updated: Date.now(), deleted: false };
+                try {
+                    await this.commit(this.policy?.shared ? '' : await storageDirectory(this.root, 'memory', id), record);
+                    saved.push({ id, revision: 1, status: 'saved' });
+                    continue;
+                } catch (error) {
+                    if (!(error instanceof MemoryConflict)) { throw error; }
+                    existing = await this.record(id);
+                }
+            }
+            saved.push({ id, revision: existing.revision, status: existing.deleted ? 'deleted' : 'existing' });
+        }
+        return { entries: saved };
+    }
+
+    async put(input: MemoryInput, sessionId: string, snapshot: ContextSnapshot, id?: string, expectedRevision?: number) {
+        const valid = this.withSourceHashes(memoryInputSchema.parse(input), snapshot);
+        const { agent } = await new Sessions(this.root, this.policy?.shared).session(sessionId);
         let revision = 1;
         if (id) {
             const current = await this.record(id);
@@ -122,7 +160,7 @@ export class Memory {
         } else if (expectedRevision !== undefined) { throw new Error('expectedRevision requires a memory id'); }
         const memoryId = id ?? randomUUID();
         const directory = this.policy?.shared ? '' : await storageDirectory(this.root, 'memory', memoryId);
-        const record: MemoryRecord = { ...valid, version: 1, id: memoryId, revision, author: agent, updated: Date.now(), deleted: false, sources };
+        const record: MemoryRecord = { ...valid, version: 1, id: memoryId, revision, author: agent, updated: Date.now(), deleted: false };
         await this.commit(directory, record);
         return { id: memoryId, revision, author: agent };
     }
@@ -143,21 +181,22 @@ export class Memory {
         } else { delete record.principal; }
         if (this.policy?.shared) {
             await this.policy.shared.memory.update(record.id, current => {
-                if ((current?.revision ?? 0) !== record.revision - 1 || current?.deleted) { throw new Error('Memory revision conflict; another agent updated it'); }
+                if ((current?.revision ?? 0) !== record.revision - 1 || current?.deleted) { throw new MemoryConflict('Memory revision conflict; another agent updated it'); }
                 return record;
             });
             return;
         }
         try { await publish(path.join(directory, `${record.revision}.json`), record); }
         catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'EEXIST') { throw new Error('Memory revision conflict; another agent updated it'); }
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') { throw new MemoryConflict('Memory revision conflict; another agent updated it'); }
             throw error;
         }
     }
 
     unit(record: MemoryRecord) {
+        const citations = record.sources.map(source => `${source.path}:${source.start}-${source.end} @${source.hash.slice(0, 12)}`).join(', ');
         return contextUnit(`memory:${record.id}`, `Memory ${record.id} v${record.revision} [${record.kind}; agent-authored by ${record.author}]\n` +
-            `${record.title}\n${record.body}\nSources: ${record.sources.map(source => `${source.path}:${source.start}-${source.end} @${source.hash.slice(0, 12)}`).join(', ')}`,
+            `${record.title}\n${record.body}\n${citations ? `Sources: ${citations}` : 'Uncited conversation context. Verify any implementation claims.'}`,
         record.sources.map(({ path, hash }) => ({ path, hash })));
     }
 

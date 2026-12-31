@@ -20,7 +20,7 @@ import { Pilot, PilotError, pilotBody, importCoverage } from './Pilot';
 import { NetGarageAuth } from './NetGarageAuth';
 
 const slug = '[a-z0-9][a-z0-9-]{0,62}';
-const workspaceRoute = new RegExp(`^/workspaces/(${slug})/(mcp|status|map|network|file|impact|trace|pilot|billing|execute)$`);
+const workspaceRoute = new RegExp(`^/workspaces/(${slug})/(mcp|status|map|network|file|impact|trace|memory|pilot|billing|execute)$`);
 const tokenPattern = /^[a-f0-9]{64}$/;
 const workspaceIdentity = z.object({
     id: z.string().regex(new RegExp(`^${slug}$`)),
@@ -200,7 +200,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         const route = pathname.match(workspaceRoute);
         const action = route?.[2];
         const pilotRoute = action === 'pilot' || action === 'billing' || action === 'execute';
-        const browserRead = action === 'network' || action === 'map' || action === 'file' || action === 'impact' || action === 'trace';
+        const browserRead = action === 'network' || action === 'map' || action === 'file' || action === 'impact' || action === 'trace' || action === 'memory';
         const browserWorkspaceRead = browserRead || action === 'status' || pilotRoute;
         const origin = request.headers.origin;
         const sameHost = origin === `https://${request.headers.host}` || origin === `http://${request.headers.host}`;
@@ -354,6 +354,21 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                 const snapshot = await checkout.index.refresh();
                 if (query.has('revision') && query.get('revision') !== snapshot.revision) {
                     return reply(response, 409, { error: 'Index changed. Refresh the workspace to load the latest revision.' });
+                }
+                if (action === 'memory') {
+                    const search = query.get('query') ?? '';
+                    const offset = Number(query.get('offset') ?? 0);
+                    if (search.length > 200 || !Number.isSafeInteger(offset) || offset < 0) {
+                        return reply(response, 400, { error: 'Invalid project memory search' });
+                    }
+                    const service = new ContextService(checkout.index, { shared: sharedState(route[1], 'browser', env), canWrite: () => false });
+                    const records = await service.memory.search(search, snapshot, true, offset, 21);
+                    const notes = records.slice(0, 20).map(record => ({
+                        id: record.id, title: record.title, kind: record.kind, body: record.body, author: record.author,
+                        updated: record.updated, freshness: service.memory.freshness(record, snapshot),
+                        sources: record.sources.map(({ path, start, end }) => ({ path, start, end }))
+                    }));
+                    return reply(response, 200, { notes, next: records.length > 20 ? offset + 20 : undefined });
                 }
                 if (action === 'impact') {
                     const line = query.get('line');

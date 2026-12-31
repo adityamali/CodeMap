@@ -40,3 +40,45 @@ test('compact toolkit exposes one tool for evidence, new memory, and reset', asy
         assert.equal(invalid.isError, true);
     } finally { await client.close(); await server.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('compact capture reuses conversation notes across agent sessions', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codemap-capture-'));
+    const index = new ContextIndex(root);
+    const client = new Client({ name: 'capture-test', version: '1' });
+    const server = createContextServer(index, true);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    try {
+        await fs.writeFile(path.join(root, 'worker.ts'), 'export const concurrency = 4;\n');
+        await server.connect(b); await client.connect(a);
+        const invoke = (args: Record<string, unknown>) => client.callTool({ name: 'codemap_context', arguments: args });
+        const call = async (args: Record<string, unknown>) => {
+            const result = await invoke(args);
+            assert.ok(!result.isError, JSON.stringify(result.content));
+            return JSON.parse((result.content as Array<{ text: string }>)[0].text);
+        };
+        const capture = [
+            { kind: 'requirement', title: 'Export retention', body: 'Support agreed to keep exports for seven days.' },
+            { kind: 'investigation', title: 'Export worker concurrency', body: 'Higher concurrency exceeded the queue quota.',
+                sources: [{ path: 'worker.ts', start: 1, end: 1 }] }
+        ];
+        const invalid = await invoke({ capture: [capture[0], { ...capture[1], sources: [{ path: 'missing.ts', start: 1, end: 1 }] }] });
+        assert.equal(invalid.isError, true);
+        const results = await Promise.all([call({ agent: 'codex', capture }), call({ agent: 'claude', capture })]);
+        for (let index = 0; index < capture.length; index++) {
+            assert.equal(results[0].entries[index].id, results[1].entries[index].id);
+            assert.deepEqual(results.map(result => result.entries[index].status).sort(), ['existing', 'saved']);
+        }
+        const reader = await call({ queries: ['export retention', 'worker concurrency'] });
+        const notes = reader.items.filter((item: string) => item.startsWith('Memory '));
+        assert.equal(notes.length, 2);
+        assert.match(notes.join('\n'), /seven days[\s\S]*Uncited conversation context/);
+        assert.match(notes.join('\n'), /queue quota[\s\S]*Sources: worker.ts:1-1/);
+        assert.match(reader.items.join('\n'), /1: export const concurrency/);
+        const next = await call({ query: 'export retention', sessionId: reader.sessionId, ackReceipt: reader.receipt });
+        assert.ok(!next.invalidated && !next.items.some((item: string) => item.includes('seven days')));
+        await fs.writeFile(path.join(root, 'worker.ts'), 'export const concurrency = 8;\n');
+        const afterEdit = await call({ query: 'export retention' });
+        assert.match(afterEdit.items.join('\n'), /seven days/);
+        assert.doesNotMatch(afterEdit.items.join('\n'), /queue quota/);
+    } finally { await client.close(); await server.close(); await fs.rm(root, { recursive: true, force: true }); }
+});

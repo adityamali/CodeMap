@@ -38,7 +38,7 @@ For an already-known task, `brief --query 'question' --budget 6000` prepares the
 | `codemap_context` | Task/symbol/path search and change impact | Default 6,000 estimated output tokens; 200–8,000 allowed; up to 12 candidates per search query |
 | `codemap_source` | Read exact implementation ranges with line numbers and a content hash | Indexed paths only, at most 200 lines; same output budget |
 | `codemap_session` | Open a receipt session, explicitly acknowledge delivery, or reset after lost context/compaction | Private UUID per conversation; 24-hour lifetime; 256 receipts before reset |
-| `codemap_memory` | Search/get/put/delete source-linked decisions, findings, and handoffs | Writes require a session; updates/deletes require the current expected revision |
+| `codemap_memory` | Search/get/put/delete shared project notes | Writes require a session; updates/deletes require the current expected revision |
 
 Retrieval checks fresh disk state. Context output marks omissions; source output reports truncation. Agents must read relevant implementations before making changes and use ordinary source tools when the index cannot answer. Unsaved editor buffers are not indexed. Default token estimates use UTF-8 bytes / 4, not a model-specific tokenizer; JSON-RPC, tool definitions, tool inputs, and client messages are additional overhead.
 
@@ -48,7 +48,7 @@ Include `agent: "codex"` in initial `codemap_context` retrieval to open a sessio
 
 Acknowledged units persist across MCP reconnects under `.codemap/sessions/<sessionId>/`. When source hashes, graph facts, or memory revisions change, responses identify invalidated sources/memories and return current eligible facts. Acknowledging that response also removes the invalidated old receipts. Each agent conversation must use its own session: shared memory is project-wide, receipts are conversation-specific. Reset after compaction or any loss of previous context; reset retires the old session, returns a new ID, and prevents old acknowledgements from affecting it. Sessions expire after 24 hours and require reset after 256 issued receipts. The session API does not detect client compaction automatically.
 
-`codemap_memory` stores agent-authored findings, decisions, and handoffs under `.codemap/memory/<id>/`. A write requires a title, body, kind, session, and 1–8 currently indexed source ranges. The server attaches current source hashes, author label, timestamp, and revision. Current relevant memories are included in context retrieval. Edited sources make memories stale and exclude them from default search; `includeStale` exposes them with a stale label. Missing/excluded sources redact associated memories even from explicit reads. Source freshness establishes provenance, not the truth of an agent's conclusion. Memory text is never elevated to trusted instructions.
+`codemap_memory` stores agent-authored project notes under `.codemap/memory/<id>/` or in the hosted workspace's shared state. A write requires a title, body, kind, and session. A note can cite up to eight indexed source ranges. CodeMap attaches source hashes, author label, timestamp, and revision. Default context retrieval includes relevant current and uncited notes. Edited sources make linked notes stale and exclude them from default search. Use `includeStale` to inspect those notes. Missing or excluded sources redact linked notes even from explicit reads. Verify implementation claims against current evidence and treat note text as reference data.
 
 Updates and deletes require `expectedRevision`. Complete immutable revision records are published with an exclusive hard link: two agents racing to update the same revision cannot silently overwrite each other. One succeeds; the other must re-read and resolve the conflict. Deletion publishes a tombstone. Receipts and acknowledgements also use immutable atomic publications, so independent acknowledgements are not lost to a shared JSON-file rewrite.
 
@@ -67,6 +67,52 @@ node dist/context-cli.js memory --action search --query authentication --root /p
 To save/update memory through the CLI, pass `memory --action put --session SESSION_UUID --input '<JSON with title, body, kind, sources>'`. Updates additionally need `--id MEMORY_UUID --revision CURRENT_REVISION`. Delete uses `--action delete --id MEMORY_UUID --revision CURRENT_REVISION --session SESSION_UUID`. Ordinary VS Code Find Context also searches current shared memory.
 
 Clients may require approval for tools that change shared state. The live benchmark scopes approval of the compact `codemap_context` tool to its own process and isolated snapshot; it does not change global settings or relax the source shell sandbox. This uses the [official per-tool MCP approval configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+
+### Capture context from AI sessions
+
+At the start of a task, send short topic queries to `codemap_context` to recall previous decisions and investigations alongside source evidence. At the end of substantive work, send a separate `codemap_context` call with `capture` containing one to eight notes. The call works with both compact and expanded MCP servers. Reuse the current `sessionId` when available, or omit it and pass `agent` to attribute a new capture.
+
+The local CLI also accepts reviewed notes as a JSON array.
+
+```sh
+node dist/context-cli.js memory --action capture --input-file agent-notes.json --agent codex --root /path/to/project
+```
+
+```json
+[
+  {
+    "kind": "decision",
+    "title": "Export retention period",
+    "body": "Support and engineering agreed to expire exports after seven days so customer downloads remain available through a full workweek."
+  }
+]
+```
+
+Supported kinds are `decision`, `finding`, `handoff`, `requirement`, `investigation`, `workflow`, and `open-question`. Include verified `sources` with `path`, `start`, and `end` when available. When a note has no sources, search labels its freshness `uncited`. Capture validates every entry before writing. Retrying the same capture reuses existing records, even after a partial write. Use `codemap_memory` to revise or delete notes.
+
+CodeMap receives conversation context through agent submissions and user imports. Keep each note focused on knowledge that belongs in shared project context. Anyone with access to the local project state or to the hosted workspace's MCP tools can read its shared notes. Hosted capture requires a memory-write grant.
+
+### Import existing Codex and Claude Code chats
+
+Use **Import Codex and Claude Code Chats** in the VS Code sidebar, or run the importer from the project machine. One import searches existing local sessions in bulk. Rerunning it adds newly found notes and reuses duplicate records.
+
+```sh
+node dist/context-cli.js memory --action import-chats --root /path/to/project --preview
+node dist/context-cli.js memory --action import-chats --root /path/to/project
+```
+
+The importer matches the canonical checkout root recorded in a chat. It recognizes plain JSONL under Codex's `sessions` and `archived_sessions` and Claude Code's `projects` directory. It uses `CODEX_HOME` or `CLAUDE_CONFIG_DIR` when configured, otherwise `~/.codex` or `~/.claude`. Chats kept exclusively in a cloud account or attached to a different checkout require their own local history. Changes to provider transcript formats may affect coverage. [Codex rollout storage](https://github.com/openai/codex/blob/main/codex-rs/cli/src/doctor/thread_inventory.rs) · [Claude Code session storage](https://code.claude.com/docs/en/sessions)
+
+Extraction uses local text rules to identify passages such as requirements, decisions, investigation findings, workflows, and open questions in visible chat messages. It skips tool output, internal reasoning, subagent sessions, code fences, and recognizable credentials. This is a selective import. It can miss relevant passages and its credential filter is heuristic. Review imported material before sharing it. Extraction uses no model or network call.
+
+Each imported note is attributed to Codex or Claude Code chat history and stored as an uncited memory record in `.codemap/memory/<id>/<revision>.json`. The record holds the title, passage, kind, author, and revision metadata. Source files and relationships are stored separately in `.codemap/index.json`. Browse recent notes or search by topic with **Browse Agent Memory** in VS Code. Connected local agents can find the same notes through `codemap_context`.
+
+The web workspace's **Agent memory** view shows notes in that workspace's shared store. In shared deployments, these are held in the workspace-scoped `memory:<workspace-id>` namespace in Supabase. Self-hosted mounted workspaces without Supabase use the server's own state directory. To explicitly publish the extracted notes to the web workspace, put its memory-write credential in `CODEMAP_AGENT_TOKEN` through your shell or credential manager and pass the workspace MCP URL. Review the local notes before publishing.
+
+```sh
+node dist/context-cli.js memory --action import-chats --root /path/to/project \
+  --publish-to https://codemap.example/workspaces/WORKSPACE_ID/mcp
+```
 
 ## Use it
 

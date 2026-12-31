@@ -35,6 +35,7 @@ export function terms(value: string): string[] {
 export const exactIdentifiers = (query: string) => query.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [];
 
 const stopWords = new Set(['the', 'and', 'for', 'with', 'how', 'does', 'what', 'where', 'this', 'that', 'are', 'can', 'from']);
+export const queryTerms = (query: string) => [...new Set(terms(query).filter(term => !stopWords.has(term)))];
 
 type Vocabulary = {
     postings: Map<string, number[]>;
@@ -100,9 +101,9 @@ function relevance(value: string, query: string[]): number {
 export function selectFiles(snapshot: ContextSnapshot, query: string, sourceOnly = false) {
     if (query.length > 1000) { throw new Error('Query must be at most 1000 characters'); }
     const needle = query.trim().toLowerCase();
-    const queryTerms = [...new Set(terms(query).filter(term => !stopWords.has(term)))];
+    const searchTerms = queryTerms(query);
     const identifiers = exactIdentifiers(query);
-    const rankSymbol = (symbol: ContextSymbol) => relevance(symbol.name, queryTerms) * 3 + relevance(symbol.signature, queryTerms);
+    const rankSymbol = (symbol: ContextSymbol) => relevance(symbol.name, searchTerms) * 3 + relevance(symbol.signature, searchTerms);
     const rankedSymbols = (file: ContextFile) => file.symbols.map(symbol => ({ symbol, score: rankSymbol(symbol) }))
         .sort((a, b) => b.score - a.score || a.symbol.start - b.symbol.start)
         .slice(0, 12).map(item => item.symbol);
@@ -121,14 +122,14 @@ export function selectFiles(snapshot: ContextSnapshot, query: string, sourceOnly
     const { byPath, dependents, order } = snapshotFiles(snapshot);
     if (!needle) {
         for (const file of snapshot.files) { admit(file, 0); }
-    } else if (queryTerms.length || /[./\\]/.test(needle)) {
+    } else if (searchTerms.length || /[./\\]/.test(needle)) {
         const exact = byPath.get(query.trim());
-        const candidates = queryTerms.length ? matchingFiles(snapshot.files, queryTerms) : new Set<number>();
+        const candidates = searchTerms.length ? matchingFiles(snapshot.files, searchTerms) : new Set<number>();
         if (exact) { candidates.add(order.get(exact.path)!); }
         for (const position of candidates) {
             const file = snapshot.files[position];
             const filePath = file.path.toLowerCase();
-            let score = relevance(file.path, queryTerms) * 2 + relevance(file.preview, queryTerms);
+            let score = relevance(file.path, searchTerms) * 2 + relevance(file.preview, searchTerms);
             score += filePath === needle ? 80 : filePath.includes(needle) ? 40 : 0;
             score += file.symbols.reduce((best, symbol) => Math.max(best, rankSymbol(symbol)), 0) * 2;
             score += identifiers.filter(identifier => file.symbols.some(symbol =>

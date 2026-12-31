@@ -108,6 +108,11 @@ test('cloud transport protects project source and preserves receipts and memory 
                     sources: [{ path: 'main.ts', start: 1, end: 1 }] } } });
             assert.equal(memory.isError, undefined, toolText(memory));
             ({ id: memoryId } = JSON.parse(toolText(memory)));
+            const saved = await writer.callTool({ name: 'codemap_context', arguments: { sessionId, capture: [
+                { kind: 'requirement', title: 'Export retention', body: 'Exports must expire after seven days.' }
+            ] } });
+            assert.equal(saved.isError, undefined, toolText(saved));
+            assert.equal(JSON.parse(toolText(saved)).entries[0].status, 'saved');
 
             const source = await other.callTool({ name: 'codemap_source', arguments: { path: 'main.ts', start: 1, end: 1 } });
             assert.match(toolText(source), /beta-only/);
@@ -127,6 +132,16 @@ test('cloud transport protects project source and preserves receipts and memory 
             assert.equal(JSON.parse(toolText(ack)).acknowledged, receipt);
             const search = await reader.callTool({ name: 'codemap_memory', arguments: { action: 'search', query: 'Alpha decision' } });
             assert.equal(JSON.parse(toolText(search))[0].id, memoryId);
+            const recalled = await reader.callTool({ name: 'codemap_context', arguments: { query: 'export retention' } });
+            assert.match(toolText(recalled), /expire after seven days/);
+            assert.match(toolText(recalled), /Uncited conversation context/);
+            const url = `${base}/workspaces/alpha/memory?query=export%20retention`;
+            assert.equal((await fetch(url)).status, 401);
+            assert.equal((await fetch(url, { headers: { Authorization: `Bearer ${beta.token}` } })).status, 401);
+            const browserNotes = await (await fetch(url, { headers: { Authorization: `Bearer ${alpha.token}` } })).json();
+            assert.equal(browserNotes.notes.length, 1);
+            assert.equal(browserNotes.notes[0].title, 'Export retention');
+            assert.equal(browserNotes.notes[0].freshness, 'uncited');
         } finally {
             await reader.close();
         }
@@ -578,6 +593,15 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
         assert.equal((await request('/workspaces/gh-12-22/map', { headers: agentHeaders })).status, 401);
         assert.equal((await request('/workspaces/alpha/mcp', { method: 'POST', headers: agentHeaders })).status, 401);
         assert.notEqual((await request('/workspaces/gh-12-22/mcp', { method: 'POST', headers: agentHeaders })).status, 401);
+        const agent = new Client({ name: 'read-only-agent', version: '1' });
+        try {
+            await connect(agent, base, { id: 'gh-12-22', token: grant.credential });
+            const saved = await agent.callTool({ name: 'codemap_context', arguments: { capture: [
+                { kind: 'decision', title: 'Export format', body: 'Use CSV.' }
+            ] } });
+            assert.equal(saved.isError, true);
+            assert.match(toolText(saved), /read-only/);
+        } finally { await agent.close(); }
         assert.equal((await post(`agent-revoke?workspace=gh-12-22&id=${grant.id}`)).status, 200);
         assert.equal((await request('/workspaces/gh-12-22/mcp', { method: 'POST', headers: agentHeaders })).status, 401);
         assert.equal((await post('agent-create?workspace=gh-12-22&scope=memory-write')).status, 403);

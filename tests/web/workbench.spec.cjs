@@ -4,6 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { randomBytes } = require('node:crypto');
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 let server, base, dir, root;
 const token = randomBytes(32).toString('hex');
 const checkoutToken = randomBytes(32).toString('hex');
@@ -44,6 +46,27 @@ async function openCheckout(page) {
 for (const mobile of [false, true]) {
     test.describe(mobile ? 'Mobile pilot' : 'Desktop pilot', () => {
         test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
+        test('Agent memory browses and searches captured notes in the workspace', async ({ page }) => {
+            const client = new Client({ name: 'web-memory-test', version: '1' });
+            try {
+                await client.connect(new StreamableHTTPClientTransport(new URL('/workspaces/checkout/mcp', base), {
+                    requestInit: { headers: { Authorization: `Bearer ${checkoutToken}` } }
+                }));
+                const result = await client.callTool({ name: 'codemap_context', arguments: { agent: 'Claude Code chat history', capture: [
+                    { kind: 'decision', title: 'Receipt retention', body: 'Keep receipts for seven days.' }
+                ] } });
+                expect(result.isError).toBeUndefined();
+            } finally { await client.close(); }
+            await openCheckout(page);
+            if (mobile) { await page.locator('#menu-open').click(); }
+            await page.getByRole('button', { name: 'Agent memory', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Agent memory' });
+            await expect(dialog.getByText('Keep receipts for seven days.')).toBeVisible();
+            await expect(dialog.getByText(/Claude Code chat history · uncited/)).toBeVisible();
+            await dialog.getByRole('searchbox').fill('unused keyword');
+            await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+            await expect(dialog.getByText('No shared notes match this search.')).toBeVisible();
+        });
         test('old sample links open the dashboard without a workspace', async ({ page }) => {
             await page.goto(base + '/?view=sample&graph=dependencies&file=app%2Fcheckout.py');
             await expect(page.locator('#web-home')).toBeVisible();

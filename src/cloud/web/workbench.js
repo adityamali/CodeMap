@@ -663,6 +663,7 @@ byId('switch-project').onclick = () => byId('dashboard').click();
 byId('agent-access').onclick = () => document.querySelector('#sidebar [data-page="connections"]').click();
 function showProject(active, map, preferred) {
     handoff.close();
+    byId('agent-memory').close();
     toggleInspector(true);
     byId('repo-title').textContent = active.name ?? active.id;
     byId('switch-project').title = byId('repo-title').textContent + ' · Open repository dashboard';
@@ -811,6 +812,8 @@ function showHome() {
     byId('workspace-name').hidden = true;
     closePage();
     byId('agent-access').hidden = true;
+    byId('agent-memory-open').hidden = true;
+    byId('agent-memory').close();
     byId('agents').hidden = true;
 }
 
@@ -820,6 +823,7 @@ function showWorkbench() {
     byId('workspace-name').hidden = false;
     byId('refresh').hidden = false;
     byId('agent-access').hidden = false;
+    byId('agent-memory-open').hidden = false;
     byId('agents').hidden = project.github === true;
     closePage();
 }
@@ -1407,6 +1411,66 @@ byId('agents').addEventListener('click', () => {
 byId('close-agents').addEventListener('click', () => agent.close());
 byId('copy-mcp').addEventListener('click', () => void copy(byId('mcp-url').value, byId('mcp-url')));
 byId('copy-path').addEventListener('click', () => { if (selected) { void copy(selected); } });
+const memoryDialog = byId('agent-memory');
+const memoryNotes = byId('agent-memory-notes');
+const memoryMore = byId('agent-memory-more');
+let memoryRequest = 0;
+let memoryNext;
+let memoryQuery = '';
+
+async function loadMemory(offset = 0) {
+    const active = project;
+    if (!active) { return; }
+    const request = ++memoryRequest;
+    const status = byId('agent-memory-status');
+    memoryMore.hidden = true;
+    if (!offset) { memoryNotes.replaceChildren(); }
+    status.textContent = 'Loading project notes…';
+    try {
+        const result = await load(active, 'memory', { query: memoryQuery, offset });
+        if (!memoryDialog.open || request !== memoryRequest || active !== project) { return; }
+        for (const note of result.notes) {
+            const article = create('article', 'agent-note');
+            article.append(create('h3', '', note.title), create('p', 'agent-note-meta',
+                `${note.kind.replaceAll('-', ' ')} · ${note.author} · ${note.freshness} · ${new Date(note.updated).toLocaleDateString()}`),
+            create('p', 'agent-note-body', note.body));
+            if (note.sources.length) {
+                const sources = create('ul', 'agent-note-sources');
+                sources.append(...note.sources.map(source => create('li', '', `${source.path}:${source.start}–${source.end}`)));
+                article.append(sources);
+            }
+            memoryNotes.append(article);
+        }
+        status.textContent = memoryNotes.childElementCount ? '' : 'No shared notes match this search.';
+        memoryNext = result.next;
+        memoryMore.hidden = memoryNext === undefined;
+    } catch (error) {
+        if (memoryDialog.open && request === memoryRequest && active === project) {
+            status.textContent = error.message;
+            memoryMore.hidden = !offset;
+        }
+    }
+}
+
+byId('agent-memory-open').onclick = () => {
+    if (document.body.classList.contains('menu-open')) { drawer(false); }
+    byId('agent-memory-query').value = memoryQuery = '';
+    memoryDialog.showModal();
+    void loadMemory();
+};
+byId('agent-memory-close').onclick = () => memoryDialog.close();
+byId('agent-memory-search').onsubmit = event => {
+    event.preventDefault();
+    memoryQuery = byId('agent-memory-query').value.trim();
+    void loadMemory();
+};
+memoryMore.onclick = () => void loadMemory(memoryNext);
+memoryDialog.onclose = () => {
+    if (memoryDialog.open) { return; }
+    memoryRequest++;
+    memoryNotes.replaceChildren();
+};
+
 // Snapshot the inspected page. Keep credentials, URL parameters and browser state out of the handoff.
 const handoff = byId('handoff');
 byId('handoff-open').onclick = () => {

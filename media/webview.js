@@ -64,6 +64,8 @@
     on('btnHeatmap', 'click', () => window.generateVisualization('heatmap'));
     on('btnIndexContext', 'click', () => vscode.postMessage({ command: 'indexContext' }));
     on('btnQueryContext', 'click', () => vscode.postMessage({ command: 'queryContext' }));
+    on('btnImportChatHistory', 'click', () => vscode.postMessage({ command: 'importChatHistory' }));
+    on('btnShowAgentMemory', 'click', () => vscode.postMessage({ command: 'showAgentMemory' }));
     on('btnConnectAgent', 'click', () => vscode.postMessage({ command: 'connectAgent' }));
     on('authButton', 'click', () => window.authenticateOpenAI());
     on('analyzeButton', 'click', () => window.analyzeWithAI());

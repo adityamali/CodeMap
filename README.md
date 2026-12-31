@@ -15,7 +15,7 @@ Open the server's root URL to reach the dashboard. Connect your workspace to fol
 - Budgeted context retrieval and exact implementation-range reads through `codemap_context` and `codemap_source`.
 - Session-aware deltas with explicit acknowledgements, durable receipts, and reset after compaction.
 - JavaScript/TypeScript change-impact reports with statically resolved callers, import-linked test candidates, and warnings for stale handoffs.
-- Source-linked shared decisions, findings, and handoffs across agents, with stale-memory detection and revision conflict protection.
+- Shared context from prior AI sessions, including decisions, requirements, investigations, workflows, and handoffs. Source-linked notes include freshness checks and revision protection.
 - Stdio MCP connection instructions for Codex, Claude Code, OpenCode, and other MCP clients. The server works independently of the editor.
 - Reuse of unchanged AST parses, automatic freshness checks on retrieval, nested `.gitignore` support, and project-specific `.codemapignore` exclusions.
 - No API key, embeddings, model calls, or network service needed for indexing/retrieval. Existing optional OpenAI architecture analysis remains separate.
@@ -55,6 +55,14 @@ Review the brief and paste it into an agent, or pass it as the agent's initial i
 `setup` prints agent-specific registration instructions using absolute paths. It does not change agent configurations. Add `.codemap/` to the target project's `.gitignore`; use `.codemapignore` to exclude private source/docs. Filename exclusions are not a general secret detector. Returned project content is visible to the connected agent and its provider.
 
 The index supports JavaScript, HTML/CSS, SQL, Python, TypeScript, Java, Bash/Shell, C#, C++, PowerShell, C, PHP, Go, Rust, and Kotlin, plus JSX/TSX, Vue, Svelte, Astro, Blade, Razor, and Markdown/MDX. Source reads are capped at 200 lines. Token budgets estimate UTF-8 bytes / 4. Unsaved editor buffers are outside the index. See [language and import coverage](docs/agent-context.md#supported-languages).
+
+## Carry context across AI sessions
+
+CodeMap asks connected agents to look up relevant project memory before exploring and to save new, shareable knowledge after substantive work when the connection has memory write access. Later Codex, Claude Code, or other MCP sessions connected to the same project receive matching notes through `codemap_context`.
+
+To bulk import existing local Codex and Claude Code conversations, choose **Import Codex and Claude Code Chats** from the CodeMap sidebar in VS Code. Then choose **Browse Agent Memory** to search the notes. From the terminal, run `node dist/context-cli.js memory --action import-chats --root /path/to/project`. Add `--preview` to count matches before saving.
+
+Local notes live under `.codemap/memory/`. A hosted repository has its own shared memory, available through **Agent memory** in its workspace navigation. See [chat history import and workspace storage](docs/agent-context.md#import-existing-codex-and-claude-code-chats) for the optional publish command and supported history formats.
 
 Read [the context architecture, research, integration guide, and token-saving roadmap](docs/agent-context.md) for details, limits, and the measurement plan. Run `npm run benchmark:context -- --query 'ProjectAnalyzer'` for a packet-size comparison; it does not measure end-to-end agent savings.
 

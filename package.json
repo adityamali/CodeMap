@@ -102,6 +102,16 @@
         "category": "CodeMap"
       },
       {
+        "command": "codemap.importChatHistory",
+        "title": "Import Codex and Claude Code Chats",
+        "category": "CodeMap"
+      },
+      {
+        "command": "codemap.showAgentMemory",
+        "title": "Browse Agent Memory",
+        "category": "CodeMap"
+      },
+      {
         "command": "codemap.connectAgent",
         "title": "Connect an Agent",
         "category": "CodeMap"

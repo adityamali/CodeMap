@@ -1,11 +1,50 @@
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ContextIndex } from './ContextIndex';
 import { boundedText } from './retrieve';
 import { ContextService } from './ContextService';
 import { connectionGuide } from './connections';
 import { serve } from './server';
 import { contextBrief } from './brief';
+import { captureSchema } from './Memory';
+import { readJson } from './Store';
+import { type ChatBatch, importChatHistory, scanChatHistory } from './ChatHistory';
+
+async function publishChatNotes(url: string, batches: ChatBatch[]) {
+    const endpoint = new URL(url);
+    const loopback = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
+    if ((!loopback && endpoint.protocol !== 'https:') || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+        !/^\/workspaces\/[a-z0-9-]+\/mcp$/.test(endpoint.pathname)) {
+        throw new Error('Use a CodeMap workspace MCP URL over HTTPS or loopback HTTP');
+    }
+    const token = process.env.CODEMAP_AGENT_TOKEN;
+    if (!token) { throw new Error('Set CODEMAP_AGENT_TOKEN to a credential with shared memory write access'); }
+    if (!batches.length) { return; }
+    const client = new Client({ name: 'codemap-chat-import', version: '1' });
+    const transport = new StreamableHTTPClientTransport(endpoint, {
+        requestInit: { headers: { Authorization: `Bearer ${token}` }, redirect: 'error' }
+    });
+    const sessions = new Map<string, string>();
+    try {
+        await client.connect(transport);
+        for (const { provider, notes } of batches) {
+            const result = await client.callTool({ name: 'codemap_context', arguments: {
+                capture: notes, agent: `${provider} chat history`, sessionId: sessions.get(provider)
+            } });
+            const item = Array.isArray(result.content) ? result.content[0] : undefined;
+            if (result.isError || !item || item.type !== 'text') {
+                throw new Error('Workspace rejected the chat notes. Check the memory-write grant and workspace URL.');
+            }
+            const response = JSON.parse(item.text);
+            if (typeof response.sessionId !== 'string' || response.entries?.length !== notes.length) {
+                throw new Error('Workspace returned an invalid capture response');
+            }
+            sessions.set(provider, response.sessionId);
+        }
+    } finally { await client.close(); }
+}
 
 async function main(): Promise<void> {
     const { values, positionals } = parseArgs({ options: {
@@ -14,8 +53,9 @@ async function main(): Promise<void> {
         symbol: { type: 'string' }, line: { type: 'string' }, depth: { type: 'string' },
         start: { type: 'string', default: '1' }, end: { type: 'string', default: '80' },
         session: { type: 'string' }, agent: { type: 'string', default: 'cli' }, compact: { type: 'boolean', default: false },
-        action: { type: 'string' }, receipt: { type: 'string' }, 'ack-receipt': { type: 'string' }, input: { type: 'string' },
-        id: { type: 'string' }, revision: { type: 'string' }, 'include-stale': { type: 'boolean', default: false }
+        action: { type: 'string' }, receipt: { type: 'string' }, 'ack-receipt': { type: 'string' }, input: { type: 'string' }, 'input-file': { type: 'string' },
+        id: { type: 'string' }, revision: { type: 'string' }, 'include-stale': { type: 'boolean', default: false },
+        preview: { type: 'boolean', default: false }, 'publish-to': { type: 'string' }
     }, allowPositionals: true });
     const root = path.resolve(values.root!);
     const index = new ContextIndex(root);
@@ -42,6 +82,25 @@ async function main(): Promise<void> {
         throw new Error('session requires --action open|ack|reset (ack also requires --receipt)');
     }
     if (command === 'memory') {
+        if (values.action === 'import-chats') {
+            if (values.preview && values['publish-to']) { throw new Error('--preview and --publish-to are separate import modes'); }
+            const history = await scanChatHistory(root);
+            const shareable: ChatBatch[] = [];
+            const report = values.preview
+                ? { ...history.stats, candidates: history.batches.reduce((count, batch) => count + batch.notes.length, 0) }
+                : await importChatHistory(service, history, values['publish-to'] ? async batch => { shareable.push(batch); } : undefined);
+            if (values['publish-to']) { await publishChatNotes(values['publish-to'], shareable); }
+            console.log(JSON.stringify({ ...report, workspace: values['publish-to'] }));
+            return;
+        }
+        if (values.action === 'capture') {
+            if (!values['input-file'] || values.input) { throw new Error('memory capture requires --input-file with a JSON array of reviewed project notes'); }
+            const entries = captureSchema.parse(await readJson(path.resolve(values['input-file'])));
+            const snapshot = await index.refresh();
+            const sessionId = values.session ?? (await service.sessions.open(values.agent!)).sessionId;
+            console.log(JSON.stringify({ sessionId, ...await service.memory.capture(entries, sessionId, snapshot) }));
+            return;
+        }
         if (values.action === 'delete' && values.id && values.revision && values.session) {
             console.log(JSON.stringify(await service.memory.remove(values.id, Number(values.revision), values.session))); return;
         }
@@ -55,7 +114,7 @@ async function main(): Promise<void> {
             console.log(boundedText(JSON.stringify(records.map(record => ({ freshness: service.memory.freshness(record, snapshot), trust: 'agent-authored reference', ...record }))), Number(values.budget)));
             return;
         }
-        throw new Error('memory requires --action search|get|put|delete and the corresponding --id, --session, --revision, --input JSON');
+        throw new Error('memory requires --action import-chats|capture|search|get|put|delete');
     }
     if (command === 'query') { console.log(await service.context(values.query, Number(values.budget), values.session)); return; }
     if (command === 'impact') {

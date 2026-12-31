@@ -111,7 +111,7 @@ export class ContextService {
                 const [, kind, id] = memory;
                 if (!currentMemories.has(unit.key)) {
                     const record = await this.memory.get(id, snapshot);
-                    const current = 'body' in record && (kind === 'memory' ? record.freshness === 'current' && this.memory.unit(record) :
+                    const current = 'body' in record && (kind === 'memory' ? record.freshness !== 'stale' && this.memory.unit(record) :
                         record.freshness === 'stale' && this.memory.staleUnit(record, snapshot));
                     currentMemories.set(unit.key, current ? current.fingerprint : undefined);
                 }
