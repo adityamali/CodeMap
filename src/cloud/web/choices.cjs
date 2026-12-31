@@ -110,6 +110,8 @@ module.exports = function choices(icon) {
             highlight(select.selectedOptions[0]?.disabled || select.selectedIndex < 0
                 ? Array.from(select.options).findIndex(option => !option.disabled) : select.selectedIndex);
             const dismiss = event => {
+                // A scroll queued before the opening click can arrive after the popover appears.
+                if (event.type === 'scroll' && trigger.getBoundingClientRect().top === rect.top) { return; }
                 if (!wrap.contains(event.target) && !menu.contains(event.target)) { close(); }
             };
             for (const type of ['pointerdown', 'focusin', 'scroll']) {

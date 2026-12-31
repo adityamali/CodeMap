@@ -197,3 +197,10 @@
   .diagram-header { padding:6px 16px; }
   .graph-controls { margin:4px auto; background:#242424; padding:2px; }
 }
+
+/* Preserve space for filenames and both relationship counts on narrow phones. */
+@media (max-width:370px) {
+  #selection-bar #selection-source { font-size:0; width:44px; gap:0; flex:none; padding:0; }
+  #selection-bar #selection-source .icon { display:block; width:20px; height:20px; }
+  #selection-bar { gap:4px; }
+}

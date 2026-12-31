@@ -3,6 +3,7 @@
 .settings-group > h2, .activity-entry { display:flex; align-items:center; gap:10px; }
 #page-context .icon { width:19px; height:19px; color:var(--muted); }
 #sidebar #account-access { order:1; padding:0; gap:0; }
+#account-user, #eyebrow { text-decoration:none; }
 #account-user { display:block; border-top:1px solid var(--divider); padding:14px 10px 4px; color:var(--muted); }
 body .home-panel, body .account-shell {
   --inset:clamp(18px,2vw,32px);
@@ -19,7 +20,11 @@ body .home-panel, body .account-shell {
 #account-heading, .has-repos #home-title {
   position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; margin:0;
 }
-#account .section-tools { justify-content:space-between; min-height:36px; margin-bottom:16px; }
+#account .section-tools { justify-content:space-between; min-height:36px; margin-bottom:20px; }
+#account .section-tools h2 { font-size:clamp(19px,1.8vw,26px); font-weight:560; letter-spacing:-.03em; }
+#account .settings-group > h2 { font-size:17px; }
+#account .section-tools button { flex:none; }
+#account .account-shell > section:has(.section-tools:not([hidden])) { padding-top:clamp(20px,2.5vw,38px); }
 #account .account-shell :is(button,a).quiet, #web-home .quiet { font-size:12px; border-radius:24px; padding:7px 13px; min-height:34px; }
 .page-return { grid-column:1/-1; }
 #account-close { padding:6px 10px; background:transparent; border:0; font-size:13px; gap:7px; }
@@ -33,8 +38,20 @@ body .home-panel, body .account-shell {
 .identity-row { min-height:35px; padding:4px 9px; overflow-wrap:anywhere; }
 #web-home #eyebrow { margin:0; padding:0; border:0; text-transform:none; letter-spacing:normal; font-size:13px; min-height:0; color:var(--ink); }
 #github-identity { font:12px var(--code); color:var(--muted); }
-#sync-meter { display:flex; gap:2px; height:6px; overflow:hidden; border-radius:6px; margin:18px 0; }
-#sync-meter span { background:var(--tone); }
+#sync-meter {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; color:var(--muted);
+  font-size:13px; margin:18px 0 22px;
+}
+#sync-meter::after {
+  content:''; width:100%; height:7px; margin-top:6px; border-radius:8px;
+  background:linear-gradient(to right,var(--success) var(--ready),var(--progress) 0 var(--pending),var(--warning) 0);
+}
+#sync-percent { color:var(--ink); font:540 32px/1.1 system-ui; letter-spacing:-.045em; }
+#index-totals { display:flex; flex-wrap:wrap; gap:16px; padding:20px 0 4px; border-top:1px solid var(--divider); margin:20px 0 0; }
+#index-totals div { flex:1; }
+#index-totals dt { color:var(--muted); font-size:12px; }
+#index-totals dd { margin:6px 0 0; font:500 21px/1.2 var(--code); }
+#sync-breakdown { display:grid; gap:4px; }
 #sync-breakdown .icon { color:var(--tone); }
 #sync-breakdown [aria-pressed=true] { background:var(--accent-bg); color:var(--accent); }
 
@@ -45,8 +62,15 @@ body .home-panel, body .account-shell {
 .has-repos .home-actions { margin:0 0 14px; }
 .home-actions:not(:has(:is(a,button):not([hidden]))) { display:none; }
 #repo-dashboard { margin:0; border:0; padding:0; }
-#dashboard-repos { margin:0; }
-.repo-filter { padding:14px 0; margin:0; flex-wrap:wrap; border-bottom:1px solid var(--divider); }
+#web-home.has-repos .page-content { padding-top:clamp(20px,2.5vw,38px); }
+#web-home #dashboard-title { font-size:clamp(20px,2vw,29px); font-weight:580; letter-spacing:-.034em; }
+#web-home .page-rail h2 { font-size:17px; }
+#dashboard-repos {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,312px),1fr));
+  gap:16px; margin:0;
+}
+
+.repo-filter { padding:20px 0 24px; margin:0; flex-wrap:wrap; }
 .repo-search { flex:1; min-width:160px; position:relative; }
 .repo-search svg { position:absolute; left:12px; pointer-events:none; }
 #repo-query, #recent-filter { padding-left:36px; width:100%; max-width:none; }
@@ -54,44 +78,151 @@ body .home-panel, body .account-shell {
 #repo-state, #repo-query, #recent-filter { background:var(--raised); border:1px solid var(--divider); border-radius:24px; height:36px; font-size:13px; }
 #repo-matches { font:11px var(--code); color:var(--muted); }
 #repo-empty { padding:24px 0; color:var(--muted); }
-#dashboard-repos .repo-card { padding:16px 0; margin:0; background:transparent; border:0; border-radius:0; border-bottom:1px solid var(--divider); gap:10px; }
-#dashboard-repos .repo-info { gap:6px 12px; flex:1 1 310px; }
-#dashboard-repos h3 { font-size:14px; font-weight:500; margin:0; gap:8px; }
-#dashboard-repos h3 .icon { width:17px; color:var(--muted); }
+#dashboard-repos .repo-card {
+  container-type:inline-size; min-width:0; display:grid; grid-template-columns:minmax(0,1fr);
+  align-content:space-between; gap:18px; margin:0; padding:20px; border-radius:16px;
+  border:1px solid #323634; background:var(--raised);
+  --map-color:var(--accent);
+}
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) {
+  gap:14px;
+}
+.repo-preview { align-self:end; }
+.import-arcs { width:100%; display:block; height:clamp(48px,18cqw,80px); stroke:var(--map-color); fill:none; stroke-linecap:round; }
+.repo-stats { display:flex; align-items:center; gap:14px; flex-wrap:wrap; color:#c4cbc9; font-size:12px; margin-top:10px; font-variant-numeric:tabular-nums; }
+.repo-language { margin-right:auto; display:flex; gap:6px; align-items:center; }
+.repo-language::before { content:''; background:var(--map-color); width:8px; height:8px; border-radius:50%; }
+#dashboard-repos.compact-list .repo-preview { display:none; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) h3 { width:auto; flex:1; min-width:115px; margin:0; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) h3 .icon { display:none; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .repo-checked { flex-basis:60%; flex-grow:1; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .repo-info { row-gap:5px; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .repo-info h3 { flex-basis:50%; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .sync-state { margin-left:auto; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .repo-revision { background:none; padding:0; color:#aeb7b3; }
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .sync-state {
+  background:color-mix(in srgb,var(--tone) 9%,transparent); border-radius:18px; padding:2px 8px;
+}
+#dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) .sync-state .icon { width:13px; height:13px; }
+@container (max-width:295px) {
+  .repo-stats { gap:8px; font-size:11px; }
+  #dashboard-repos .repo-info h3 { font-size:15px; }
+}
+#dashboard-repos .repo-card:is(:hover,:focus-within) { border-color:#45715d; }
+#dashboard-repos .repo-info { gap:10px; align-self:start; }
+#dashboard-repos h3 { font-size:17px; font-weight:560; margin:0 0 6px; gap:12px; letter-spacing:-.02em; }
+#dashboard-repos h3 .repo-owner { color:#b2bcb7; font-weight:400; }
+#dashboard-repos .repo-card h3 .icon {
+  width:38px; height:38px; color:#78e6b4; border:1px solid #315443; background:#193428; border-radius:11px; padding:8px;
+}
 #dashboard-repos .repo-info p { font-size:12px; margin:0; overflow-wrap:anywhere; }
 #dashboard-repos .repo-info .sync-state { color:var(--tone); display:inline-flex; align-items:center; gap:5px; }
-.sync-state .icon { width:15px; height:15px; }
-.repo-revision { font:11px var(--code); background:var(--raised); padding:3px 6px; border-radius:4px; }
-#dashboard-repos .diagram-actions { flex-wrap:wrap; justify-content:start; gap:6px; }
-#dashboard-repos .diagram-actions button { padding:6px 10px; font-size:12px; min-height:32px; }
+.sync-state .icon { width:15px; height:15px; flex:none; }
+.repo-revision { font:11px var(--code); color:#c6cfca; background:#292e2b; padding:3px 6px; border-radius:5px; }
+#dashboard-repos .diagram-actions { display:flex; flex-wrap:wrap; justify-content:start; gap:6px; width:100%; padding-top:15px; border-top:1px solid #ffffff14; }
+#dashboard-repos .diagram-actions button { padding:6px 11px; font-size:12px; min-height:36px; gap:6px; }
 #dashboard-repos .primary { background:var(--accent-bg); color:var(--accent); }
 #dashboard-repos .primary:hover { background:var(--accent); color:var(--base); }
 #dashboard-repos .primary .icon { width:14px; height:14px; }
-#dashboard-repos .disconnect, #profile-github-disconnect { border-color:transparent; background:transparent; color:var(--muted); }
+#dashboard-repos .repo-agent { background:transparent; border:1px solid #3b403d; }
+#dashboard-repos .repo-agent:hover { background:#2a332e; }
+#dashboard-repos .diagram-actions .icon-action { background:transparent; border-color:transparent; margin-left:auto; color:var(--muted); }
+#dashboard-repos .icon-action + .icon-action { margin-left:0; }
+#dashboard-repos .icon-action:hover { background:var(--hover); color:var(--ink); }
+#profile-github-disconnect { border-color:transparent; background:transparent; color:var(--muted); }
 #dashboard-repos .disconnect:hover, #profile-github-disconnect:hover { color:var(--error); background:#39231d; }
+@container (max-width:340px) {
+  #dashboard-repos .repo-agent span { display:none; }
+  #dashboard-repos .repo-agent { padding:0; width:36px; }
+  #dashboard-repos .repo-info { gap:7px; }
+}
+@container (max-width:261px) {
+  #dashboard-repos .primary .icon { display:none; }
+  #dashboard-repos .diagram-actions { gap:3px; }
+}
+
+#web-home #repo-layout { margin-left:auto; }
+#web-home #repo-layout[aria-pressed=true] { background:var(--accent-bg); color:var(--success); }
+#dashboard-repos.compact-list { grid-template-columns:minmax(0,1fr); gap:0; }
+#dashboard-repos.compact-list .repo-card {
+  display:flex; padding:15px 4px; gap:12px; background:transparent; border:0;
+  border-bottom:1px solid var(--divider); border-radius:0;
+}
+#dashboard-repos.compact-list .repo-info { flex:1 1 270px; gap:6px 10px; }
+#dashboard-repos.compact-list h3 { margin:0; font-size:15px; gap:7px; }
+#dashboard-repos.compact-list h3 .icon { width:18px; height:18px; padding:0; border:none; background:transparent; }
+#dashboard-repos.compact-list .diagram-actions { width:auto; border:0; padding:0; }
+#dashboard-repos.compact-list .repo-agent span { display:none; }
+#dashboard-repos.compact-list .repo-agent { width:36px; padding:0; }
+@media(max-width:730px) {
+  #web-home #dashboard-title { font-size:clamp(18px,5.2vw,22px); }
+  #dashboard-repos.compact-list .diagram-actions { width:100%; }
+}
 
 /* Account and editor settings */
 .account-shell:has(#settings-page:not([hidden])) { grid-template-columns:minmax(0,1fr); }
-.account-shell:has(#settings-page:not([hidden])) > section { padding:0; align-self:stretch; }
-.account-shell:has(#settings-page:not([hidden])) .page-rail { display:none; }
-#settings-page { display:grid; grid-template-columns:1.13fr 1fr; min-height:100%; }
-.settings-account, .settings-editor { min-width:0; padding:24px var(--inset); }
-.settings-editor { background:var(--paper); border-left:1px solid var(--divider); }
-#settings-page .settings-group { margin:0; border:0; padding:0; }
-#settings-page :is(.settings-group + .settings-group,.settings-signout) { margin:20px 0 0; border-top:1px solid var(--divider); padding:20px 0 0; }
-#settings-page .settings-group > h2 { margin-bottom:12px; }
+#account .account-shell:has(#settings-page:not([hidden])) > section { padding:0; align-self:stretch; }
+.account-shell:has(#settings-page:not([hidden])) > .page-rail { display:none; }
+[data-accent=sky], .accents [value=sky] { --accent:#73baff; --accent-bg:#17334d; --selected:#23568c; }
+[data-accent=violet], .accents [value=violet] { --accent:#b59aff; --accent-bg:#332850; --selected:#5d409a; }
+[data-accent=rose], .accents [value=rose] { --accent:#ff91b7; --accent-bg:#482039; --selected:#8c3157; }
+[data-accent=amber], .accents [value=amber] { --accent:#ffc064; --accent-bg:#432f19; --selected:#81501b; }
+.accents [value=mint] { --accent:#3ecf8e; }
+#settings-page {
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,23vw,360px);
+  align-items:start; column-gap:var(--inset); row-gap:22px;
+  padding:clamp(20px,2.5vw,38px) var(--inset) 36px;
+}
+#settings-page .settings-group { margin:0; padding:0; border:0; min-width:0; }
+#settings-page .settings-group + .settings-group { margin-top:18px; padding-top:18px; border-top:1px solid var(--divider); }
+#settings-page .settings-group > h2 { margin-bottom:10px; font-weight:560; }
+#account #appearance-title { font-size:clamp(19px,1.8vw,26px); letter-spacing:-.03em; }
 #settings-page .settings-group > p { margin:6px 0 12px; }
+#settings-page #profile-page {
+  grid-column:1/-1; background:var(--raised); border:1px solid var(--border); border-radius:var(--panel-radius);
+}
+#profile-page:has(#profile-account[href]:hover) { border-color:#45715d; }
+#profile-account {
+  display:flex; flex-wrap:nowrap; gap:12px; padding:14px 16px; color:var(--ink); text-decoration:none; border-radius:inherit;
+}
+#profile-account > div { min-width:0; }
+#profile-account #avatar {
+  width:40px; height:40px; border-radius:10px; background:var(--accent-bg);
+  color:var(--accent); font-size:14px; font-weight:600;
+}
+#account #profile-login { font-size:16px; font-weight:560; }
+#account #account-type { margin:2px 0 0; font-size:12px; }
+#profile-account:not([href]) .icon { display:none; }
+#profile-account:hover .icon, #web-home #eyebrow[href]:hover, #account-user[href]:hover { color:var(--accent); }
+#profile-page #profile-signin, #profile-page #profile-provider { margin:0 16px 14px; }
+.settings-preferences, .settings-connections { min-width:0; }
+.settings-connections {
+  background:var(--paper); border:1px solid var(--divider);
+  border-radius:var(--panel-radius); padding:18px 16px;
+}
+.settings-shortcuts summary { display:flex; align-items:center; gap:10px; min-height:36px; }
+#settings-page .settings-shortcuts summary::after { margin-left:auto; }
+#settings-page #profile-signout { margin-top:18px; color:var(--error); }
+#settings-page #restore-settings { margin-top:18px; }
+@media(max-width:1120px) {
+  #settings-page { grid-template-columns:minmax(0,1fr); }
+}
+.accents { display:flex; gap:4px; }
+.accents label { display:grid; place-items:center; width:38px; height:40px; cursor:pointer; }
+.accents input { min-height:0; padding:0; margin:0; border-radius:50%; cursor:pointer; appearance:none; width:24px; height:24px; background:var(--accent); border:0; }
+.accents input:checked { box-shadow:0 0 0 3px var(--paper),0 0 0 5px var(--accent); }
+.accents input:focus-visible { outline:2px solid white; outline-offset:6px; }
+@media(forced-colors:active) { .accents input { appearance:auto; } }
+@media(max-width:730px) {
+  #settings-page { padding-top:14px; row-gap:18px; }
+  .accents { gap:0; }
+  #account #settings-page .setting { align-items:center; }
+}
 #account .account-shell .setting, #account #context-summary .stat, #account #recent-list .file-row {
   border:0; border-bottom:1px solid var(--divider); border-radius:0; background:transparent;
   padding:10px 0; min-height:48px; font-size:13px; gap:10px;
 }
-#account .settings-group .setting:last-of-type { border-bottom:0; }
-#account .account-shell .setting.settings-identity { margin-top:12px; padding:12px; background:var(--raised); border:1px solid var(--divider); border-radius:10px; }
-#account .settings-identity h3 { font-size:14px; }
-#account #profile-provider { margin:8px 0; font-size:11px; }
-#profile-page .setting:has(form) { display:grid; grid-template-columns:minmax(0,1fr); }
-#profile-page .setting h2 { font-size:13px; }
-#profile-page p { margin:4px 0 0; }
+#account .settings-group .setting:last-child { border-bottom:0; }
 #profile-form { display:flex; gap:8px; }
 #display-name { min-width:0; flex:1; }
 #settings-page .setting select { max-width:52%; }
@@ -99,14 +230,20 @@ body .home-panel, body .account-shell {
 #account #shortcuts-page .setting { font-size:12px; min-height:36px; }
 
 /* Supporting views */
-#account #recent-list .file-row:hover, #account #recent-list .file-row[aria-current=true] { background:var(--raised); }
+#account #recent-list .file-row { padding:12px 14px; gap:12px; border:0; border-radius:12px; min-height:60px; }
+#account #recent-list .file-row + .file-row { margin-top:4px; }
+#account #recent-list .language-dot { display:grid; place-items:center; width:34px; height:34px; flex:none; background:var(--raised); border-radius:9px; }
+#account #recent-list .file-row:hover { background:var(--raised); }
+#account #recent-list .file-row[aria-current=true] { background:color-mix(in srgb,var(--accent) 8%,var(--paper)); }
+#account #recent-list .file-row[aria-current=true] .language-dot { background:var(--accent-bg); }
+#account #recent-list .file-row[aria-current=true]::after { content:"Current"; color:var(--accent); margin-left:auto; font-size:12px; }
 #connection-list strong, #context-summary strong { overflow-wrap:anywhere; }
 #connections-page .scope-note { padding:14px; border-radius:10px; gap:12px; background:var(--paper); }
 #connections-page .scope-note .icon { width:32px; height:32px; padding:6px; border-radius:8px; }
-#account #metrics { margin:0; gap:0; border-block:1px solid var(--divider); }
-#metrics .stat { background:transparent; padding:14px 10px; min-width:0; border:0; border-radius:0; }
+#account #metrics { margin:0; gap:0; background:var(--paper); border:1px solid var(--divider); border-radius:14px; }
+#metrics .stat { background:transparent; padding:clamp(12px,1.6vw,24px); justify-content:flex-start; min-width:0; border:0; border-radius:0; }
 #metrics .stat + .stat { border-left:1px solid var(--divider); }
-#metrics strong { color:var(--ink); font-weight:400; }
+#metrics strong { color:var(--success); font-weight:500; }
 #account #usage-page > h2 { margin:26px 0 12px; }
 .activity-entry { border-top:1px solid var(--divider); min-height:42px; }
 .activity-entry span { flex:1; overflow-wrap:anywhere; }
@@ -122,15 +259,15 @@ dialog .dialog-head button:has(use[href="#i-close"]), #close-trace { display:gri
 dialog .dialog-head button:has(use[href="#i-close"]):hover, #close-trace:hover { background:var(--hover); }
 button:has(use[href="#i-close"]) svg { pointer-events:none; }
 @media(min-width:731px) {
-  #account, .web-home { height:calc(100dvh - 68px); overflow:auto; }
+  #account, .web-home { height:calc(100dvh - var(--bar-height)); overflow:auto; }
   .page-return { display:none; }
   body:has(#account[hidden]) #account-close { display:none; }
   body:has(.web-home.has-repos:not([hidden])):has(#account[hidden]) #repo-access { display:none; }
   body:has(#account:not([hidden])) .project-bar #home-repositories, body:has(#web-home[hidden]) .project-bar #home-repositories { display:none; }
 }
 @media(max-width:1120px) {
-  body .home-panel, body .account-shell, #settings-page { grid-template-columns:minmax(0,1fr); align-content:start; }
-  .page-rail, .settings-editor { border:0; border-top:1px solid var(--divider); }
+  body .home-panel, body .account-shell { grid-template-columns:minmax(0,1fr); align-content:start; }
+  .page-rail { border:0; border-top:1px solid var(--divider); }
   .page-rail { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
   .page-rail section + section, #context-links { margin:0; padding:0; border:0; }
   #context-rail h2 { grid-column:1/-1; margin:0; }
@@ -140,13 +277,21 @@ button:has(use[href="#i-close"]) svg { pointer-events:none; }
   .page-return { padding:6px 12px 0; }
   .page-content, .account-shell > section { padding-block:14px 22px; }
   .page-rail { grid-template-columns:minmax(0,1fr); padding:18px var(--inset); }
-  #repo-matches { width:100%; }
   .repo-filter { gap:8px; }
   #repo-state { max-width:43%; }
-  .repo-search { min-width:124px; }
   #web-home .quiet, #account .account-shell :is(button,a).quiet, #dashboard-repos .diagram-actions button, .rail-link, dialog .dialog-head button:has(use[href="#i-close"]), #close-trace { min-height:44px; }
   dialog .dialog-head button:has(use[href="#i-close"]), #close-trace { width:44px; }
-  #dashboard-repos .diagram-actions { display:grid; grid-template-columns:1fr 1fr; width:100%; }
+  #dashboard-repos { gap:12px; }
+  #dashboard-repos .repo-card { padding:15px; gap:13px; }
+  #dashboard-repos:not(.compact-list) .repo-card:has(.repo-preview) { gap:8px; }
+  #dashboard-repos .diagram-actions { padding-top:12px; }
+  #web-home.has-repos .page-content { padding-top:14px; }
+  #web-home.has-repos .home-actions { margin:0; }
+  .mobile-head #home-repositories { min-height:44px; padding:0 13px; }
+  body:has(#web-home[hidden],#account:not([hidden])) .mobile-head #home-repositories { display:none; }
+  body:has(#web-home.has-repos:not([hidden])):has(#account[hidden]) #mobile-connect { display:none; }
+  .repo-filter { padding:12px 0 16px; }
+
   #settings-page .setting { flex-wrap:wrap; }
   #account .settings-shortcuts .setting { align-items:center; }
   #account .section-tools { flex-wrap:wrap; }
@@ -185,7 +330,7 @@ button:has(use[href="#i-close"]) svg { pointer-events:none; }
   #context-rail:has(#context-summary:empty) #context-links, #catalog-setup { grid-column:1/-1; }
 }
 @media(min-width:731px) and (max-width:1080px) {
-  body:has(.panes:not([hidden])) :is(#account,.web-home) { height:calc(100dvh - 124px); }
+  body:has(.panes:not([hidden])) :is(#account,.web-home) { height:calc(100dvh - var(--bar-height) - 56px); }
   #page-context { font-size:15px; }
   #account-close span { display:none; }
   body:has(#account:not([hidden])) #agent-access { display:none; }
@@ -247,7 +392,7 @@ input[type=search]::-webkit-search-cancel-button {
 #graph-search .choice:has(option:checked:not([value=""])) button { background:var(--accent-bg); }
 #sidebar .icon, #page-context .icon { width:22px; height:22px; }
 .rail-link .icon, .settings-group .icon, #dashboard-repos h3 .icon { width:19px; height:19px; }
-#web-home #dashboard-refresh, #dashboard-repos .diagram-actions button.icon-action, #copy-mcp, #agent-memory-search button { padding:0; width:36px; min-height:36px; flex:none; }
+#web-home :is(#dashboard-refresh,#repo-layout), #dashboard-repos .diagram-actions button.icon-action, #copy-mcp, #agent-memory-search button { padding:0; width:36px; min-height:36px; flex:none; }
 :is(#dashboard-refresh,#copy-mcp,#agent-memory-search,.icon-action) .icon { width:20px; height:20px; }
 .settings-shortcuts summary, dialog details summary, .pilot-card summary { cursor:pointer; list-style:none; }
 :is(.settings-shortcuts,dialog details,.pilot-card) summary::-webkit-details-marker { display:none; }
@@ -267,7 +412,74 @@ input[type=search]::-webkit-search-cancel-button {
 }
 @media (pointer:coarse), (max-width:730px) {
   .choice-menu [role=option], .choice .choice-trigger { min-height:44px; font-size:15px; }
-  #web-home #dashboard-refresh, #dashboard-repos .diagram-actions button.icon-action, #copy-mcp, #agent-memory-search button { width:44px; min-height:44px; }
-  #dashboard-repos .diagram-actions button.icon-action { width:100%; }
-  #dashboard-repos .icon-action span { display:inline; }
+  #web-home :is(#dashboard-refresh,#repo-layout), #dashboard-repos .diagram-actions button.icon-action, #copy-mcp, #agent-memory-search button { width:44px; min-height:44px; }
+
+}
+
+#billing-controls { display:grid; gap:12px; padding:6px 0 18px; grid-template-columns:minmax(0,1fr); }
+#billing-controls :is(button,input) { min-height:44px; }
+#billing-controls meter { width:100%; accent-color:var(--accent); }
+#billing-controls p { margin:0; color:var(--muted); font-size:13px; line-height:1.5; }
+#billing-notice { color:var(--tone); }
+.billing-field { display:grid; gap:6px; font-size:13px; }
+.billing-field input { background:var(--raised); padding:8px 12px; border-radius:10px; }
+dialog#billing-confirm[role=alertdialog] { inset:0; margin:auto; width:min(400px,100% - 32px); border-radius:18px; }
+#billing-confirm .settings-actions { margin-top:20px; }
+#billing-confirm button { min-height:44px; }
+#billing-accept { color:var(--error); }
+.billing-stepper { display:grid; grid-template-columns:minmax(0,1fr) 44px 56px 44px; align-items:center; gap:6px; font-size:13px; }
+#billing-controls .billing-stepper button { padding:0; width:44px; }
+#billing-seats { appearance:textfield; text-align:center; border-radius:10px; background:var(--raised); font-size:16px; }
+#billing-seats::-webkit-inner-spin-button, #billing-seats::-webkit-outer-spin-button { appearance:none; margin:0; }
+#billing-controls meter::-webkit-meter-bar { background:var(--divider); border:0; }
+#billing-controls meter::-webkit-meter-optimum-value { background:var(--green,var(--accent)); border-radius:6px; }
+#billing-controls meter::-webkit-meter-suboptimum-value { background:var(--warning); border-radius:6px; }
+
+/* GitHub repository picker */
+#connect-dialog:has(#github-connection:not([hidden]) #github-picker:not([hidden])) {
+  max-width:min(620px,100% - 24px); max-height:92dvh; border-radius:20px;
+}
+#connect-dialog:has(#github-picker:not([hidden])) .dialog-head { margin:0; }
+#connect-dialog:has(#manual-connection[hidden]) #github-connection { border:0; padding-bottom:0; margin-bottom:0; }
+#github-picker .github-account { margin:10px 0 16px; font-size:13px; }
+.github-account .icon { width:22px; height:22px; flex:none; }
+#github-account { margin-right:auto; min-width:0; }
+#github-settings .icon { width:16px; height:16px; }
+#github-settings, #github-retry, #github-more-repos { font-size:12px; padding:7px 12px; }
+#github-installations > label { color:var(--muted); }
+#github-results .repo-search { margin-top:14px; }
+#github-installations #github-filter, #github-installations .choice-trigger {
+  margin:0; min-height:42px; border:1px solid var(--border); border-radius:11px; font-size:13px; background:var(--raised);
+}
+#github-installations #github-filter { width:100%; padding:8px 12px 8px 38px; }
+.github-list-head { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin:18px 0 8px; }
+#github-repos { margin:0 -4px; padding:4px; max-height:min(40dvh,330px); overscroll-behavior:contain; }
+#github-repos .repo-row { gap:12px; padding:11px 10px; border-radius:12px; background:transparent; }
+#github-repos .repo-row:is(:hover,:focus-visible) { background:var(--hover); }
+.repo-row > .icon { width:35px; height:35px; flex:none; padding:8px; border-radius:10px; color:var(--muted); background:var(--raised); }
+.repo-row-info { display:grid; gap:3px; flex:1; min-width:0; }
+.repo-row-info strong { font-size:14px; font-weight:540; }
+.repo-row-info small { font-size:12px; }
+.repo-action { display:inline-flex; align-items:center; gap:5px; padding:6px 10px; border-radius:22px; font-size:12px; font-weight:500; color:var(--accent); background:var(--accent-bg); }
+.repo-action .icon, #github-install-link .icon { width:14px; height:14px; }
+.repo-row:not(:disabled):hover .repo-action { background:var(--accent); color:var(--base); }
+#github-access { padding-top:14px; margin:12px 0 4px; border-top:1px solid var(--divider); font-size:12px; }
+#github-install-link { display:inline-flex; gap:5px; align-items:center; color:var(--accent); text-decoration:none; font-size:13px; min-height:30px; }
+#github-install-link:hover { text-decoration:underline; }
+#github-message:empty { display:none; }
+#github-picker:not([hidden]) { margin-bottom:2px; }
+@media(max-width:560px) {
+  #connect-dialog .dialog-inner { padding:16px; }
+  #github-installations #github-filter { font-size:16px; }
+  #github-repos .repo-row { padding:10px 2px; gap:7px; }
+  .repo-row-info strong { font-size:13px; }
+  .repo-row > .icon, .repo-action .icon { display:none; }
+  #github-settings { width:44px; padding:0; }
+  #github-settings span { display:none; }
+  #github-repos { max-height:clamp(155px, 100dvh - 500px, 326px); }
+  #github-picker .github-account { margin-block:4px 10px; }
+  #github-installations .choice-trigger { min-height:44px; }
+  #github-installations .repo-search { margin-top:10px; }
+  #github-picker .github-list-head { margin:12px 0 4px; }
+  #github-install-link { min-height:44px; }
 }

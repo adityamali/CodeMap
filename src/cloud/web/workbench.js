@@ -262,7 +262,9 @@ async function revealFile() {
 }
 
 function updateMap(map, append) {
+    const revisionChanged = currentMap?.revision !== map.revision;
     currentMap = map;
+    if (revisionChanged && !memoryPanel.hidden) { void loadMemory(); }
     files = append ? [...files, ...map.files] : map.files;
     const incoming = map.directories ?? [];
     directories = append ? [...directories, ...incoming] : incoming;
@@ -274,7 +276,10 @@ function updateMap(map, append) {
     footer.textContent = map.total + ' indexed · ' + map.edges + ' imports';
     if (map.coverage) {
         const { unsupported, oversized, unresolved } = map.coverage;
-        const details = create('button', 'quiet', 'Index coverage');
+        const details = create('button', 'quiet');
+        details.setAttribute('aria-label', 'Index coverage');
+        details.title = 'Index coverage';
+        details.append(uiIcon('chart'), 'Coverage');
         if (map.unsupportedSources) { project.unsupportedSources = map.unsupportedSources; }
         details.onclick = () => {
             const coverage = byId('coverage-summary');
@@ -298,7 +303,10 @@ function updateMap(map, append) {
         actions.append(details);
         footer.append(actions);
         if (project) {
-            const setup = create('button', 'quiet', 'Services and setup');
+            const setup = create('button', 'quiet');
+            setup.setAttribute('aria-label', 'Services and setup');
+            setup.title = 'Services and setup';
+            setup.append(uiIcon('settings'), 'Setup');
             setup.onclick = () => { accountPage('pilot'); recordRoute('pilot'); };
             actions.append(setup);
         }
@@ -384,7 +392,7 @@ function renderLane(id, nodes, total) {
         if (amount < nodes.length) {
             const button = create('button', 'quiet', `Show more · ${nodes.length - amount} left`);
             button.type = 'button';
-            button.addEventListener('click', () => { show(amount + 80); lane.querySelector('.graph-node:last-of-type')?.focus(); });
+            button.addEventListener('click', () => { show(amount + 80); lane.children[amount]?.focus(); });
             lane.append(button);
         } else if (total > nodes.length) {
             lane.append(create('p', 'empty-node', `Showing ${nodes.length} of ${total} connections`));
@@ -505,7 +513,10 @@ function renderView(view, position) {
     byId('selection-bar').hidden = graphType !== 'network';
     byId('selection-name').textContent = selected;
     byId('selection-name').title = selected;
-    byId('selection-counts').textContent = `Imports ${view.counts.outgoing} · Imported by ${view.counts.incoming}`;
+    byId('selection-counts').replaceChildren(
+        create('span', 'outgoing-count', `Imports ${view.counts.outgoing}`), ' · ',
+        create('span', 'incoming-count', `Imported by ${view.counts.incoming}`)
+    );
     for (const row of byId('file-list').querySelectorAll('[data-path]')) {
         if (row.dataset.path === selected) { row.setAttribute('aria-current', 'true'); }
         else { row.removeAttribute('aria-current'); }
@@ -694,7 +705,6 @@ byId('switch-project').onclick = () => byId('dashboard').click();
 byId('agent-access').onclick = () => document.querySelector('#sidebar [data-page="connections"]').click();
 function showProject(active, map, preferred) {
     handoff.close();
-    byId('agent-memory').close();
     toggleInspector(true);
     byId('repo-title').textContent = active.name ?? active.id;
     byId('switch-project').title = byId('repo-title').textContent + ' · Open repository dashboard';
@@ -706,6 +716,10 @@ function showProject(active, map, preferred) {
     setPane('diagram');
     recentFiles.clear();
     project = active;
+    memoryRequest++;
+    memoryQuery = byId('agent-memory-query').value = '';
+    memoryNotes.replaceChildren();
+    memoryMore.hidden = true;
     showWorkbench();
     if (active.github) { rememberWorkspace(active.id); }
     history = [];
@@ -726,8 +740,8 @@ function showProject(active, map, preferred) {
     byId('file-scroll').scrollTop = 0;
     byId('more').disabled = false;
     byId('diagram-description').textContent = map.entry ? 'Select a file to follow its imports.' : 'This workspace has no indexed files.';
-    updateMap(map, false);
     inspect(byId('code-tab'));
+    updateMap(map, false);
     showGraph(byId('default-graph').value);
     if (map.entry) { void choose(preferred || map.entry, 1, false); }
 }
@@ -743,10 +757,7 @@ async function copy(value, fallback) {
 const connection = byId('connect-dialog');
 let connectAttempt = 0;
 let githubView = 0;
-let repoList = 0;
 let githubEnabled = false;
-let nextInstallation;
-let nextRepo;
 let repositories = [];
 const locationUrl = new URL(window.location.href);
 const githubResult = locationUrl.searchParams.get('github');
@@ -771,9 +782,10 @@ function updateWelcome() {
     const started = !!byId('dashboard-repos').children.length;
     byId('web-home').classList.toggle('has-repos', started);
     const add = byId('home-repositories');
-    if (started && !mobile.matches) {
-        if (add.parentElement !== projectBar) { projectBar.append(add); }
-    } else if (add.parentElement === projectBar) { byId('home-sign-in').after(add); }
+    if (started) {
+        const bar = mobile.matches ? byId('mobile-connect').parentElement : projectBar;
+        if (add.parentElement !== bar) { bar.append(add); }
+    } else if (!add.closest('.home-actions')) { byId('home-sign-in').after(add); }
     byId('github-identity').hidden = !githubLogin || !appSession.enabled;
     byId('github-identity').querySelector('span').textContent = githubLogin ? '@' + githubLogin : '';
     const active = !appSession.user ? 0 : !githubLogin ? 1 : 2;
@@ -790,6 +802,17 @@ function applyAccountSession() {
     const user = appSession.user;
     byId('account-access').hidden = !appSession.enabled;
     const hasNetGarageAccount = appSession.enabled && user?.issuer === 'https://auth.netgarage.in/api/oidc';
+    byId('account-type').textContent = hasNetGarageAccount ? 'NetGarage account' : appSession.enabled ? 'CodeMap account' : 'Local workspace';
+    for (const id of ['profile-account', 'account-user', 'eyebrow']) {
+        const link = byId(id);
+        if (hasNetGarageAccount) {
+            link.href = 'https://auth.netgarage.in/';
+            link.title = 'Manage NetGarage account (opens in a new tab)';
+        } else {
+            link.removeAttribute('href');
+            link.removeAttribute('title');
+        }
+    }
     byId('settings-organizations').hidden = !hasNetGarageAccount;
     byId('home-create-organization').hidden = !hasNetGarageAccount;
     if (hasNetGarageAccount) {
@@ -801,7 +824,7 @@ function applyAccountSession() {
     const signIn = accountSignInPath();
     byId('account-user').hidden = !user;
     byId('account-user').textContent = user?.name || '';
-    byId('profile-provider').hidden = false;
+    byId('profile-provider').hidden = !!user;
     byId('github-account-required').hidden = !!user;
     byId('github-sign-in').href = user ? githubSignInPath() : signIn;
     byId('github-sign-in').textContent = user ? githubNeedsReconnect ? 'Reconnect GitHub' : 'Connect GitHub' : 'Sign in';
@@ -857,8 +880,6 @@ function showHome() {
     byId('workspace-name').hidden = true;
     closePage();
     byId('agent-access').hidden = true;
-    byId('agent-memory-open').hidden = true;
-    byId('agent-memory').close();
     byId('agents').hidden = true;
 }
 
@@ -868,7 +889,6 @@ function showWorkbench() {
     byId('workspace-name').hidden = false;
     byId('refresh').hidden = false;
     byId('agent-access').hidden = false;
-    byId('agent-memory-open').hidden = false;
     byId('agents').hidden = project.github === true;
     closePage();
 }
@@ -900,7 +920,9 @@ function recordRoute(page, replace = false) {
         else if (project) { query.set('workspace', project.id); }
         if (graphType) { query.set('graph', graphType); }
         if (selected) { query.set('file', selected); }
-        if (matchMedia('(max-width: 1080px)').matches) { query.set('panel', byId('workspace').dataset.pane || 'diagram'); }
+        const panel = byId('workspace').dataset.pane || 'diagram';
+        if (!memoryPanel.hidden && (wide.matches || panel === 'inspector')) { query.set('panel', 'memory'); }
+        else if (!wide.matches) { query.set('panel', panel); }
     }
     if (page) { query.set('page', page); }
     if (url.href !== location.href) { window.history[replace ? 'replaceState' : 'pushState'](null, '', url); }
@@ -946,11 +968,22 @@ async function restoreRoute() {
     }
     if (generation !== navigation) { return; }
     const panel = query.get('panel');
-    if (!byId('workspace').hidden && ['diagram','files','inspector'].includes(panel)) { setPane(panel); }
+    if (!byId('workspace').hidden) {
+        if (panel === 'memory') {
+            setPane('inspector');
+            inspect(byId('memory-tab'));
+        } else {
+            if (['diagram', 'files', 'inspector'].includes(panel)) { setPane(panel); }
+            if (!memoryPanel.hidden) { inspect(byId('code-tab')); }
+        }
+    }
     const requestedPage = query.get('page');
     const page = ['profile', 'shortcuts'].includes(requestedPage) ? 'settings' : requestedPage;
     if (requestedPage === 'shortcuts') { document.querySelector('.settings-shortcuts').open = true; }
     if (page && [...sidebar.querySelectorAll('[data-page]')].some(button => button.dataset.page === page)) { accountPage(page); }
+    if (page === 'settings' && query.get('section') === 'billing') {
+        byId('account-billing').scrollIntoView({ block: 'center' });
+    }
 }
 window.addEventListener('popstate', () => {
     if (mobile.matches) { for (const dialog of document.querySelectorAll('dialog[open]')) { dialog.close(); } }
@@ -982,66 +1015,118 @@ function updateHome(session) {
 const githubMessage = message => { byId('github-message').textContent = message; };
 const github = (action, query, options) => requestJson(`/github/ui/${action}`, query, options);
 
-function renderRepositories() {
+const pushedDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const repoPageSize = 50;
+let visibleRepos = repoPageSize;
+
+function renderRepositories(append = false) {
     const term = byId('github-filter').value.trim().toLowerCase();
-    const rows = repositories.filter(repo => repo.name.toLowerCase().includes(term)).map(repo => {
+    const matches = repositories.filter(repo => repo.name.toLowerCase().includes(term));
+    const list = byId('github-repos');
+    if (!append) {
+        visibleRepos = 0;
+        list.replaceChildren();
+        list.scrollTop = 0;
+    }
+    byId('github-count').textContent = matches.length + (matches.length === 1 ? ' repository' : ' repositories');
+    for (const repo of matches.slice(visibleRepos, visibleRepos + repoPageSize)) {
         const row = create('li');
         const button = create('button', 'repo-row');
         button.type = 'button';
-        button.append(create('strong', '', repo.name), create('small', '', repo.connected ? 'Open graph' : 'Connect'));
+        const info = create('span', 'repo-row-info');
+        const date = repo.pushed ? pushedDate.format(repo.pushed) : 'No push date';
+        if (repo.pushed) { button.title = 'Last pushed ' + new Date(repo.pushed).toLocaleString(); }
+        const visibility = repo.private === undefined ? '' : repo.private ? 'Private · ' : 'Public · ';
+        info.append(create('strong', '', repo.name), create('small', '', visibility + date));
+        button.disabled = !repo.connected && repo.canConnect === false;
+        const action = create('span', 'repo-action', repo.connected ? 'Open graph' : button.disabled ? 'Admin required' : 'Connect');
+        if (!button.disabled) { action.append(uiIcon(repo.connected ? 'arrow' : 'plus')); }
+        button.append(uiIcon('repo'), info, action);
         button.addEventListener('click', () => void openRepository(repo));
         row.append(button);
-        return row;
-    });
-    if (!rows.length && term) { rows.push(create('li', 'file-message', 'No matches in the repositories loaded so far.')); }
-    byId('github-repos').replaceChildren(...rows);
+        list.append(row);
+    }
+    if (!matches.length) {
+        list.append(create('li', 'file-message', term ? 'No matching repositories. Try another owner or name.' :
+            'No readable repositories. Check the GitHub App’s access below.'));
+    }
+    if (append) { list.children[visibleRepos]?.querySelector('button')?.focus(); }
+    visibleRepos += repoPageSize;
+    byId('github-more-repos').hidden = matches.length <= visibleRepos;
 }
 
-async function listRepositories(page = 1) {
-    const selection = byId('github-installation').value;
-    const request = ++repoList;
+// GitHub paginates by installation. Sort all pages for the chosen owner before
+// exposing any rows, so page two can supply the first result.
+let repositoryRequest = 0;
+async function listRepositories() {
     const view = githubView;
-    const more = byId('github-more-repos');
-    if (page === 1) {
-        repositories = [];
-        byId('github-filter').value = '';
-        byId('github-filter').hidden = true;
-        more.hidden = true;
-        renderRepositories();
-    }
-    more.disabled = true;
+    const request = ++repositoryRequest;
+    const current = () => request === repositoryRequest && view === githubView && connection.open;
+    const installationId = byId('github-installation').value;
+    const found = new Map();
+    repositories = [];
+    byId('github-filter').value = '';
+    byId('github-results').hidden = true;
+    byId('github-retry').hidden = true;
     githubMessage('Loading repositories…');
     try {
-        const data = await github('repositories', { installationId: selection, page });
-        if (request !== repoList || view !== githubView) { return; }
-        repositories = [...repositories, ...data.repositories];
-        nextRepo = data.next;
-        more.hidden = !nextRepo;
-        byId('github-filter').hidden = !repositories.length;
+        let page = 1;
+        while (page) {
+            const data = await github('repositories', { installationId, page });
+            if (!current()) { return; }
+            for (const repo of data.repositories) {
+                found.set(repo.id, { ...repo, installationId, pushed: Date.parse(repo.pushedAt) || 0 });
+            }
+            page = data.next;
+            if (page) { githubMessage('Loading repositories… ' + found.size + ' found'); }
+        }
+        repositories = [...found.values()].sort((a, b) => b.pushed - a.pushed || a.name.localeCompare(b.name));
+        byId('github-results').hidden = false;
         renderRepositories();
-        githubMessage(repositories.length || nextRepo ? '' : 'No readable repositories. Check the CodeMap app’s repository access on GitHub.');
-    } catch (error) { if (request === repoList && view === githubView) { void githubError(error); } }
-    finally { if (request === repoList) { more.disabled = false; } }
+        githubMessage('');
+    } catch (error) {
+        if (current()) {
+            byId('github-retry').hidden = false;
+            void githubError(error);
+        }
+    }
 }
 
-async function listInstallations(view, page = 1) {
+async function listInstallations(view) {
     const select = byId('github-installation');
-    const more = byId('github-more-installations');
-    more.disabled = true;
+    const owners = new Map();
+    byId('github-retry').hidden = true;
+    byId('github-installations').hidden = true;
+    byId('github-results').hidden = true;
+    githubMessage('Loading GitHub accounts…');
     try {
-        const data = await github('installations', { page });
-        if (view !== githubView) { return; }
-        const previous = select.options.length;
-        for (const item of data.installations) { select.add(new Option(item.account, item.id)); }
-        nextInstallation = data.next;
-        more.hidden = !nextInstallation;
-        byId('github-installations').hidden = !select.options.length && !nextInstallation;
-        select.disabled = !select.options.length;
-        if (!previous && select.value) { await listRepositories(); }
-        else if (!select.options.length) { githubMessage('Install the CodeMap GitHub App and choose the repositories you want to connect.'); }
-        else { githubMessage(''); }
-    } catch (error) { if (view === githubView) { void githubError(error); } }
-    finally { if (view === githubView) { more.disabled = false; } }
+        let page = 1;
+        while (page) {
+            const data = await github('installations', { page });
+            if (view !== githubView || !connection.open) { return; }
+            for (const owner of data.installations) { owners.set(owner.id, owner); }
+            page = data.next;
+        }
+        select.replaceChildren();
+        const personal = item => item.account.toLowerCase() === githubLogin.toLowerCase();
+        const sorted = [...owners.values()].sort((a, b) =>
+            Number(personal(b)) - Number(personal(a)) || a.account.localeCompare(b.account));
+        for (const item of sorted) {
+            const suffix = item.type === 'Organization' ? ' · Organization' : personal(item) ? ' · Personal' : '';
+            select.add(new Option(item.account + suffix, item.id));
+        }
+        if (!owners.size) {
+            githubMessage('Install the CodeMap GitHub App on your account or ask an organization admin to grant access.');
+            return;
+        }
+        byId('github-installations').hidden = false;
+        await listRepositories();
+    } catch (error) {
+        if (view === githubView && connection.open) {
+            byId('github-retry').hidden = false;
+            void githubError(error);
+        }
+    }
 }
 
 async function loadWorkspace(id, current, report) {
@@ -1067,7 +1152,8 @@ async function openRepository(repo) {
     const current = () => attempt === connectAttempt && connection.open;
     githubMessage(`Connecting ${repo.name}…`);
     try {
-        const workspace = await github('connect', { installationId: byId('github-installation').value, repositoryId: repo.id }, { method: 'POST' });
+        const workspace = repo.connected ? { id: 'gh-' + repo.installationId + '-' + repo.id } :
+            await github('connect', { installationId: repo.installationId, repositoryId: repo.id }, { method: 'POST' });
         const ready = await loadWorkspace(workspace.id, current, githubMessage);
         if (ready && current()) { connection.close(); showProject(ready.active, ready.map); recordRoute(); }
     } catch (error) { if (current()) { void githubError(error); } }
@@ -1140,7 +1226,8 @@ async function loadGitHub(message = '', initialize = false) {
         if (session.login && (!initialize || githubResult) && !byId('web-home').hidden) { void refreshDashboard(); }
         byId('connect-label').textContent = session.login ? 'Repositories' : 'Connect repository';
         byId('connect').title = byId('connect-label').textContent;
-        byId('connect-title').textContent = 'Connect a repository';
+        byId('workspace-connect-title').hidden = true;
+        byId('repo-connect-title').hidden = false;
         if (!githubEnabled) { byId('manual-connection').open = false; }
         githubEnabled = true;
         profile();
@@ -1153,11 +1240,8 @@ async function loadGitHub(message = '', initialize = false) {
         if (!session.login) { return; }
         byId('github-account').textContent = `@${session.login}`;
         const installLink = byId('github-install-link');
-        installLink.href = session.installUrl;
-        installLink.hidden = false;
-        byId('github-installations').hidden = true;
-        byId('github-installation').replaceChildren();
-        githubMessage('Loading GitHub accounts…');
+        installLink.hidden = !session.installUrl;
+        if (session.installUrl) { installLink.href = session.installUrl; }
         await listInstallations(view);
     } catch (error) {
         if (view === githubView) {
@@ -1168,9 +1252,12 @@ async function loadGitHub(message = '', initialize = false) {
 }
 
 byId('github-installation').addEventListener('change', () => { connectAttempt++; void listRepositories(); });
-byId('github-more-installations').addEventListener('click', () => void listInstallations(githubView, nextInstallation));
-byId('github-more-repos').addEventListener('click', () => void listRepositories(nextRepo));
-byId('github-filter').addEventListener('input', renderRepositories);
+byId('github-retry').addEventListener('click', () => {
+    if (byId('github-installations').hidden) { void listInstallations(githubView); }
+    else { void listRepositories(); }
+});
+byId('github-more-repos').addEventListener('click', () => renderRepositories(true));
+byId('github-filter').addEventListener('input', () => renderRepositories());
 async function disconnectGitHub(event) {
     const button = event.currentTarget;
     button.disabled = true;
@@ -1207,9 +1294,64 @@ const syncTones = {
     ready: 'success', queued: 'progress', syncing: 'progress', pending: 'progress',
     stale: 'warning', error: 'error', disconnected: 'error'
 };
+// Each arc represents one or more imports between groups of adjacent files.
+// Combine paths per weight so large dashboards need only a few SVG elements per card.
+function importArcs({ columns, arcs }) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 320 66');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('import-arcs');
+    const x = i => Math.round(6 + 308 * i / Math.max(1, columns - 1));
+    const lines = ['', '', '', ''];
+    for (const [from, to, weight] of arcs) {
+        const start = x(from), end = x(to);
+        const top = 60 - Math.round(74 * Math.sqrt((end - start) / 308));
+        lines[Math.min(2, weight - 1)] += `M${start} 60C${start} ${top} ${end} ${top} ${end} 60`;
+    }
+    for (let i = 0; i < columns; i++) { lines[3] += `M${x(i)} 60h.1`; }
+    lines.forEach((d, i) => {
+        if (!d) { return; }
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('stroke-width', [1, 1.3, 1.7, 3.6][i]);
+        path.setAttribute('opacity', [.44, .7, .9, 1][i]);
+        svg.append(path);
+    });
+    return svg;
+}
+
+function repoPreview(repo) {
+    const preview = create('div', 'repo-preview');
+    const { files, imports, language, arcs } = repo.preview;
+    if (arcs.length) {
+        preview.title = 'Arcs show imports between groups of indexed files. Thicker arcs mean more imports.';
+        preview.append(importArcs(repo.preview));
+    }
+    const stats = create('div', 'repo-stats');
+    if (language) { stats.append(create('span', 'repo-language', language)); }
+    stats.append(create('span', '', files.toLocaleString() + (files === 1 ? ' file' : ' files')),
+        create('span', '', imports.toLocaleString() + (imports === 1 ? ' import' : ' imports')));
+    preview.append(stats);
+    return preview;
+}
+
 function syncBreakdown(repos) {
+    const complete = repos.length && repos.every(repo => repo.preview);
+    byId('index-totals').hidden = !complete;
+    if (complete) {
+        for (const key of ['files', 'imports']) {
+            byId('total-' + key).textContent = repos.reduce((total, repo) => total + repo.preview[key], 0).toLocaleString();
+        }
+    }
     const breakdown = byId('sync-breakdown');
+    const ready = repos.filter(repo => repo.state === 'ready').length;
+    const progress = repos.filter(repo => syncTones[repo.state] === 'progress').length;
+    const percent = count => (100 * count / (repos.length || 1)) + '%';
     const meter = byId('sync-meter');
+    meter.style.setProperty('--ready', percent(ready));
+    meter.style.setProperty('--pending', percent(ready + progress));
+    byId('sync-percent').textContent = Math.round(100 * ready / (repos.length || 1)) + '%';
     byId('sync-overview').hidden = !repos.length;
     // Mirror the status selector so the counts and filters stay in sync.
     for (const [index, option] of [...byId('repo-state').options].entries()) {
@@ -1222,9 +1364,6 @@ function syncBreakdown(repos) {
                 const tone = syncTones[states[0]];
                 button.dataset.tone = tone;
                 button.append(uiIcon(tone));
-                const segment = create('span');
-                segment.dataset.tone = tone;
-                meter.append(segment);
             }
             button.append(create('span', '', index ? option.text : 'All repositories'), create('strong'));
             button.onclick = () => {
@@ -1235,13 +1374,22 @@ function syncBreakdown(repos) {
             breakdown.append(button);
         }
         button.lastChild.textContent = count;
-        if (index) {
-            const segment = meter.children[index - 1];
-            segment.hidden = !count;
-            segment.style.flexGrow = count;
-        }
     }
 }
+function repositoryLayout(compact) {
+    byId('compactRepositories').checked = compact;
+    const toggle = byId('repo-layout');
+    byId('dashboard-repos').classList.toggle('compact-list', compact);
+    toggle.setAttribute('aria-pressed', String(compact));
+    toggle.title = compact ? 'Show repository cards' : 'Show compact list';
+    toggle.querySelector('use').setAttribute('href', compact ? '#i-grid' : '#i-list');
+}
+byId('repo-layout').onclick = () => {
+    const compact = !byId('dashboard-repos').classList.contains('compact-list');
+    repositoryLayout(compact);
+    savePreference('compactRepositories', compact);
+};
+
 function filterDashboard() {
     const search = byId('repo-query').value.trim().toLowerCase();
     const status = byId('repo-state').value;
@@ -1310,11 +1458,21 @@ async function fetchDashboard() {
             row.dataset.repo = repo.id;
             const info = create('div', 'repo-info');
             const name = create('h3');
-            name.append(uiIcon('repo'), create('span', '', repo.repository));
+            const title = create('span');
+            const slash = repo.repository.lastIndexOf('/') + 1;
+            title.append(create('span', 'repo-owner', repo.repository.slice(0, slash)), repo.repository.slice(slash));
+            name.append(uiIcon('repo'), title);
             const badge = create('p', 'sync-state');
             feedback(badge, state, syncTones[repo.state]);
-            info.append(name, badge,
-                create('p', '', repo.checkedAt ? `Checked ${new Date(repo.checkedAt).toLocaleString()}` : 'Waiting for first sync'));
+            const checked = create('p', 'repo-checked', 'Waiting for first sync');
+            if (repo.checkedAt) {
+                const time = new Date(repo.checkedAt);
+                const today = time.toDateString() === new Date().toDateString();
+                checked.textContent = 'Checked ' + (today ? time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) :
+                    time.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }));
+                checked.title = time.toLocaleString();
+            }
+            info.append(name, badge, checked);
             if (repo.failure) { info.append(create('p', '', repo.failure)); }
             if (repo.revision) { info.append(create('code', 'repo-revision', repo.revision.slice(0, 8))); }
             const actions = create('div', 'diagram-actions');
@@ -1336,13 +1494,18 @@ async function fetchDashboard() {
                 } catch (error) { feedback(message, error.message, 'error'); }
                 finally { reindex.removeAttribute('aria-busy'); reindex.disabled = false; }
             });
-            const agents = create('button', 'quiet', 'Connect agent');
-            agents.prepend(uiIcon('agent'));
+            const agents = create('button', 'quiet repo-agent');
+            agents.title = 'Connect agent';
+            agents.setAttribute('aria-label', 'Connect agent');
+            agents.append(uiIcon('agent'), create('span', '', 'Connect agent'));
             agents.type = 'button';
             agents.addEventListener('click', () => void openAgentConnections(repo));
-            actions.append(open, reindex, agents);
+            actions.append(open, agents, reindex);
             if (repo.admin) {
-                const remove = create('button', 'quiet disconnect', 'Disconnect');
+                const remove = create('button', 'quiet disconnect icon-action');
+                remove.title = 'Disconnect';
+                remove.setAttribute('aria-label', 'Disconnect');
+                remove.append(uiIcon('trash'), create('span', '', 'Disconnect'));
                 remove.onclick = async () => {
                     if (!await confirmDisconnect(repo.repository)) { remove.focus({ preventScroll: true }); return; }
                     remove.disabled = true;
@@ -1359,7 +1522,13 @@ async function fetchDashboard() {
                 actions.append(remove);
             }
             open.append(uiIcon('arrow'));
-            row.append(info, actions);
+            row.append(info);
+            if (repo.preview) {
+                const tint = [...repo.repository].reduce((hash, c) => (hash * 31 + c.codePointAt(0)) >>> 0, 0);
+                row.style.setProperty('--map-color', ['#67e0ac', '#89baff', '#c4a3ff', '#ffc37c', '#69dcee'][tint % 5]);
+                row.append(repoPreview(repo));
+            }
+            row.append(actions);
             return row;
         }));
         dashboardRepos = data.repositories;
@@ -1510,6 +1679,8 @@ byId('connect').addEventListener('click', () => {
     if (appSession.enabled && !appSession.user) { location.assign(accountSignInPath()); return; }
     if (appSession.enabled && !githubLogin && githubEnabled) { location.assign(githubSignInPath()); return; }
     byId('connect-error').textContent = '';
+    byId('github-picker').hidden = true;
+    if (githubEnabled) { githubMessage('Checking GitHub connection…'); }
     connection.showModal();
     void loadGitHub();
 });
@@ -1562,7 +1733,7 @@ byId('agents').addEventListener('click', () => {
 byId('close-agents').addEventListener('click', () => agent.close());
 byId('copy-mcp').addEventListener('click', () => void copy(byId('mcp-url').value, byId('mcp-url')));
 byId('copy-path').addEventListener('click', () => { if (selected) { void copy(selected); } });
-const memoryDialog = byId('agent-memory');
+const memoryPanel = byId('agent-memory');
 const memoryNotes = byId('agent-memory-notes');
 const memoryMore = byId('agent-memory-more');
 let memoryRequest = 0;
@@ -1580,7 +1751,7 @@ async function loadMemory(offset = 0) {
     status.textContent = 'Loading project notes…';
     try {
         const result = await load(active, 'memory', { query: memoryQuery, offset });
-        if (!memoryDialog.open || request !== memoryRequest || active !== project) { return; }
+        if (request !== memoryRequest || active !== project) { return; }
         for (const note of result.notes) {
             const article = create('article', 'agent-note');
             const freshness = { current: 'Source current', stale: 'Source changed', uncited: 'Uncited' };
@@ -1597,11 +1768,11 @@ async function loadMemory(offset = 0) {
                 }
                 const link = create('button', 'quiet note-source', `${source.path}:${source.start}–${source.end}`);
                 link.onclick = () => {
-                    memoryDialog.close();
                     closePage();
                     setExpanded(false);
                     setPane('inspector');
                     inspect(byId('code-tab'));
+                    byId('code-tab').focus({ preventScroll: true });
                     void choose(source.path, source.start);
                 };
                 article.append(link);
@@ -1614,7 +1785,7 @@ async function loadMemory(offset = 0) {
         memoryNext = result.next;
         memoryMore.hidden = memoryNext === undefined;
     } catch (error) {
-        if (memoryDialog.open && request === memoryRequest && active === project) {
+        if (request === memoryRequest && active === project) {
             status.textContent = error.message;
             memoryMore.hidden = !offset;
         }
@@ -1623,26 +1794,23 @@ async function loadMemory(offset = 0) {
     }
 }
 
-byId('agent-memory-open').onclick = () => {
-    if (document.body.classList.contains('menu-open')) { drawer(false); }
-    byId('agent-memory-query').value = memoryQuery = '';
-    memoryDialog.showModal();
-    byId('agent-memory-query').focus();
-    void loadMemory();
-};
-byId('agent-memory-close').onclick = () => memoryDialog.close();
+function openMemory() {
+    if (!project) { return; }
+    const returning = byId('workspace').hidden;
+    showWorkbench();
+    if (returning) { showGraph(graphType || 'network'); }
+    setExpanded(false);
+    setPane('inspector');
+    inspect(byId('memory-tab'));
+    byId('memory-tab').focus({ preventScroll: true });
+    recordRoute();
+}
 byId('agent-memory-search').onsubmit = event => {
     event.preventDefault();
     memoryQuery = byId('agent-memory-query').value.trim();
     void loadMemory();
 };
 memoryMore.onclick = () => void loadMemory(memoryNext);
-memoryDialog.onclose = () => {
-    if (memoryDialog.open) { return; }
-    memoryRequest++;
-    memoryNotes.replaceChildren();
-};
-
 // Snapshot the inspected page. Keep credentials, URL parameters and browser state out of the handoff.
 const handoff = byId('handoff');
 byId('handoff-open').onclick = () => {
@@ -1886,14 +2054,16 @@ function recordActivity(type, detail) {
 }
 const inspectorTabs = [...document.querySelectorAll('.inspector [role=tab]')];
 function inspect(tab) {
+    const openingMemory = tab.id === 'memory-tab' && memoryPanel.hidden;
     for (const item of inspectorTabs) {
         item.setAttribute('aria-selected', String(item === tab));
         item.tabIndex = item === tab ? 0 : -1;
         byId(item.getAttribute('aria-controls')).hidden = item !== tab;
     }
+    if (openingMemory) { void loadMemory(); }
 }
 for (const tab of inspectorTabs) {
-    tab.addEventListener('click', () => inspect(tab));
+    tab.addEventListener('click', () => { inspect(tab); recordRoute(); });
     tab.addEventListener('keydown', event => {
         const index = inspectorTabs.indexOf(tab);
         const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: -1 }[event.key];
@@ -1901,6 +2071,7 @@ for (const tab of inspectorTabs) {
         event.preventDefault();
         const target = inspectorTabs.at(next % inspectorTabs.length);
         inspect(target);
+        recordRoute();
         target.focus();
     });
 }
@@ -1990,6 +2161,7 @@ function showGraph(type) {
     byId('selection-bar').hidden = type !== 'network' || !selected;
     byId('network-view').hidden = type !== 'network';
     byId('recenter').hidden = type !== 'network';
+    byId('focus-connections').hidden = type !== 'network';
     byId('zoom-reset').title = type === 'network' ? 'Fit all files' : 'Reset zoom';
     byId('graph-inner').hidden = !dependencies;
     byId('repository-graph').hidden = dependencies;
@@ -2015,7 +2187,12 @@ for (const button of graphButtons) {
     byId('default-graph').add(new Option(button.textContent, button.dataset.graph));
 }
 
-const defaults = { 'default-graph': 'network', 'font-size': '13', numbers: true, grid: false };
+const defaults = {
+    'desktop-scale': '0.9', compactRepositories: false, 'default-graph': 'network', grid: false,
+    'font-size': '13', 'line-spacing': '1.85', 'tab-width': '4', numbers: true
+};
+const defaultAccent = 'mint';
+const accentOptions = [...document.querySelectorAll('#settings-page input[name="accent"]')];
 function readPreference(key) {
     try { return localStorage.getItem('codemap.ui.' + key); } catch { return null; }
 }
@@ -2024,11 +2201,20 @@ function savePreference(key, value) {
     catch { return false; }
 }
 function applySettings() {
+    const root = document.documentElement;
+    root.dataset.accent = accentOptions.find(option => option.checked).value;
+    root.style.setProperty('--desktop-scale', byId('desktop-scale').value);
+    repositoryLayout(byId('compactRepositories').checked);
+    byId('source').style.lineHeight = byId('line-spacing').value;
+    byId('source').style.tabSize = byId('tab-width').value;
     byId('source').style.fontSize = byId('font-size').value + 'px';
     byId('source').classList.toggle('no-numbers', !byId('numbers').checked);
     byId('diagram-frame').classList.toggle('no-grid', !byId('grid').checked);
 }
 function preferences(reset = false) {
+    const accent = reset ? defaultAccent : readPreference('accent');
+    (accentOptions.find(option => option.value === accent) || accentOptions.find(option => option.value === defaultAccent)).checked = true;
+    if (reset) { savePreference('accent', defaultAccent); }
     for (const [id, fallback] of Object.entries(defaults)) {
         const control = byId(id);
         const value = reset ? null : readPreference(id);
@@ -2041,8 +2227,11 @@ function preferences(reset = false) {
 preferences();
 byId('settings-page').addEventListener('change', event => {
     const control = event.target;
-    if (!['default-graph', 'font-size', 'numbers', 'grid'].includes(control.id)) { return; }
-    savePreference(control.id, control.type === 'checkbox' ? control.checked : control.value);
+    const key = control.type === 'radio' ? control.name : control.id;
+    if (!Object.hasOwn(defaults, key) && key !== 'accent') { return; }
+    if (!savePreference(key, control.type === 'checkbox' ? control.checked : control.value)) {
+        announce('Preferences could not be saved in this browser.', 'warning');
+    }
     applySettings();
 });
 const resetWidths = require('../panelSizes.cjs')(byId('workspace'), document.querySelectorAll('.resize-handle'), readPreference, savePreference);
@@ -2315,28 +2504,22 @@ function profile() {
     const name = readPreference('name.' + profileKey()) || '';
     byId('display-name').value = name;
     byId('profile-login').textContent = name || appSession.user?.name || githubLogin || 'Guest';
-    byId('profile-description').textContent = appSession.enabled ? appSession.user ?
-        'Signed in to CodeMap' + (githubLogin ? ' · GitHub connected as @' + githubLogin : githubConnectedLogin ?
-            ' · Reconnect GitHub @' + githubConnectedLogin : ' · GitHub not connected') : 'Sign in to CodeMap to connect your repositories.' : githubLogin ? 'Signed in with GitHub as @' + githubLogin :
-        githubEnabled ? 'Sign in to connect your GitHub repositories.' : 'Local workspace access';
     byId('profile-signin').href = byId('home-sign-in').href;
     byId('profile-signin').hidden = !!githubLogin || !githubEnabled;
     if (appSession.enabled) {
         byId('profile-signin').href = accountSignInPath(); byId('profile-signin').textContent = 'Sign in';
         byId('profile-signin').hidden = !!appSession.user;
     }
-    byId('profile-manage').hidden = !githubLogin && githubEnabled;
-    if (appSession.enabled) {
-        byId('profile-manage').hidden = !appSession.user || !githubEnabled;
-        byId('profile-manage').textContent = githubConnectedLogin ? 'Manage GitHub' : 'Connect GitHub';
-    }
+    byId('profile-manage').hidden = appSession.enabled ? !appSession.user || !githubEnabled : !githubLogin && githubEnabled;
+    byId('profile-manage').textContent = !githubEnabled ? 'Connect workspace' : githubNeedsReconnect ?
+        'Reconnect GitHub' : githubConnectedLogin ? 'Manage GitHub' : 'Connect GitHub';
     byId('profile-github-disconnect').hidden = !githubConnectedLogin && !githubLogin;
-    byId('settings-github-status').textContent = githubConnectedLogin || githubLogin ?
-        (githubNeedsReconnect ? 'Reconnect GitHub @' : 'Connected as @') + (githubConnectedLogin || githubLogin) :
-        'Connect GitHub to choose your repositories.';
+    byId('profile-description').textContent = githubConnectedLogin || githubLogin ?
+        (githubNeedsReconnect ? 'Reconnect GitHub @' : 'GitHub connected as @') + (githubConnectedLogin || githubLogin) :
+        githubEnabled ? 'GitHub not connected. Connect to choose your repositories.' : 'This server uses local workspace credentials.';
     byId('profile-signout').hidden = !appSession.enabled || !appSession.user;
     const label = name || appSession.user?.name || githubLogin;
-    byId('avatar').textContent = label ? [...label].slice(0, 2).join('').toUpperCase() : 'G';
+    byId('avatar').textContent = label ? label.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase() : 'G';
 }
 function usage() {
     byId('metrics').replaceChildren(...stats(activity));
@@ -2368,7 +2551,7 @@ function contextRail() {
             'Indexed files': currentMap.total, 'Static imports': currentMap.edges, Languages: Object.keys(currentMap.counts).length
         }));
         link('Open graph', 'graph', () => byId('project-nav').click());
-        link('Browse agent memory', 'book', () => { showWorkbench(); recordRoute(); byId('agent-memory-open').click(); });
+        link('Browse agent memory', 'book', openMemory);
     } else {
         if (byId('project-picker').hidden && byId('connections-page').hidden) {
             for (const repo of dashboardRepos.slice(0, 6)) {
@@ -2428,7 +2611,7 @@ function accountPage(page) {
     byId('profile-message').textContent = '';
     const picker = !project && (page === 'pilot' || page === 'recent');
     byId('project-picker').hidden = !picker;
-    if (page === 'settings') { profile(); }
+    if (page === 'settings') { profile(); if (appSession.user) { void showBilling(); } }
     if (page === 'usage') { usage(); }
     if (page === 'recent') { byId('recent-filter').value = ''; showRecent(); }
     if (page === 'connections') { void connectionsPage(); }
@@ -2461,7 +2644,16 @@ byId('reset-usage').addEventListener('click', () => {
     usage();
 });
 
-const pilotUI = require('./pilot-ui.cjs')({ byId, create, enhanceChoice, getProject: () => project, requestJson,
+const showBilling = require('./billing.cjs')({ byId, create, enhanceChoice, requestJson, feedback, uiIcon });
+byId('billing-dismiss').onclick = () => byId('billing-confirm').close();
+byId('billing-accept').onclick = () => byId('billing-confirm').close('confirmed');
+const pilotUI = require('./pilot-ui.cjs')({
+    accountBilling: () => {
+        if (!appSession.user) { return false; }
+        accountPage('settings'); recordRoute('settings');
+        byId('account-billing').scrollIntoView({ block: 'center' });
+        return true;
+    },  byId, create, enhanceChoice, getProject: () => project, requestJson,
     connect: () => byId('connect').click(), agents: () => accountPage('connections'),
     explore: async () => {
         const active = project;

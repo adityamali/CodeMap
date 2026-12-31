@@ -1,0 +1,19 @@
+/* React Bits GradientText, AnimatedList and Dock.
+   Copyright (c) 2026 David Haz. See LICENSE.md. */
+.gradient-text__content {
+  display:inline-block;
+  background-image:var(--gt-gradient);
+  background-clip:text;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+@media (forced-colors:active) {
+  .gradient-text__content { -webkit-text-fill-color:currentColor; }
+}
+.bits-dock button svg {
+  transition:scale 150ms cubic-bezier(.2,1.25,.4,1);
+  transform-origin:center;
+}
+@media (prefers-reduced-motion:reduce) {
+  .bits-dock button svg { transition:none; }
+}

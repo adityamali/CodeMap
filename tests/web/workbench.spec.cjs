@@ -60,18 +60,25 @@ for (const mobile of [false, true]) {
                 expect(result.isError).toBeUndefined();
             } finally { await client.close(); }
             await openCheckout(page);
-            if (mobile) { await page.locator('#menu-open').click(); }
-            await page.getByRole('button', { name: 'Agent memory', exact: true }).click();
-            const dialog = page.getByRole('dialog', { name: 'Agent memory' });
-            await expect(dialog.getByText('Keep receipts for seven days.')).toBeVisible();
-            await expect(dialog.getByText('Uncited', { exact: true })).toBeVisible();
-            await dialog.getByRole('searchbox').fill('unused keyword');
-            await dialog.getByRole('button', { name: 'Search', exact: true }).click();
-            await expect(dialog.getByText('No shared notes match this search.')).toBeVisible();
-            await dialog.getByRole('searchbox').fill('pricing');
-            await dialog.getByRole('searchbox').press('Enter');
-            await dialog.getByRole('button', { name: 'app/pricing.py:1–1' }).click();
-            await expect(dialog).toBeHidden();
+            if (mobile) { await page.locator('.panes [data-pane=inspector]').click(); }
+            const memoryTab = page.getByRole('tab', { name: 'Agent Memory', exact: true });
+            await memoryTab.click();
+            const memory = page.getByRole('tabpanel', { name: 'Agent Memory' });
+            if (!mobile) { await expect(page.locator('#network-canvas')).toBeVisible(); }
+            await expect(memory.getByText('Keep receipts for seven days.')).toBeVisible();
+            await expect(memory.getByText('Uncited', { exact: true })).toBeVisible();
+            await memory.getByRole('searchbox').fill('unused keyword');
+            await memory.getByRole('button', { name: 'Search', exact: true }).click();
+            await expect(memory.getByText('No shared notes match this search.')).toBeVisible();
+            await memory.getByRole('searchbox').fill('pricing');
+            await memory.getByRole('searchbox').press('Enter');
+            await expect(memory.getByRole('button', { name: 'app/pricing.py:1–1' })).toBeVisible();
+            await page.getByRole('tab', { name: 'Code', exact: true }).click();
+            await expect(page.locator('#source')).toBeVisible();
+            await memoryTab.click();
+            await expect(memory.getByRole('searchbox')).toHaveValue('pricing');
+            await memory.getByRole('button', { name: 'app/pricing.py:1–1' }).click();
+            await expect(memory).toBeHidden();
             await expect(page.locator('#file-name')).toHaveText('pricing.py');
         });
         test('old sample links open the dashboard without a workspace', async ({ page }) => {
@@ -116,7 +123,16 @@ for (const mobile of [false, true]) {
             await page.locator('[data-page=settings]').click();
             await expect(page.locator('#profile-login')).toHaveText('Pilot teammate');
             await expect(page.locator('#profile-description')).toContainText('GitHub not connected');
-            await expect(page.locator('#profile-provider')).toHaveText('Powered by NetGarage');
+            await expect(page.locator('#account-type')).toHaveText('NetGarage account');
+            const account = page.locator('#profile-account');
+            await expect(account).toHaveAttribute('href', 'https://auth.netgarage.in/');
+            await expect(account).toHaveAttribute('target', '_blank');
+            await page.context().route('https://auth.netgarage.in/', route => route.fulfill({ body: 'NetGarage' }));
+            const popup = page.waitForEvent('popup');
+            await account.click();
+            const opened = await popup;
+            await expect(opened).toHaveURL('https://auth.netgarage.in/');
+            await opened.close();
             await expect(page.locator('#settings-page #profile-signout')).toBeVisible();
             await expect(page.locator('#settings-create-organization')).toBeVisible();
             await expect(page.locator('#settings-create-organization')).toHaveAttribute('href', organizationUrl);
@@ -278,7 +294,8 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#selection-name')).toHaveText('a.md');
             if (mobile) { await press('#menu-open'); }
             await press('#dashboard');
-            await press('#dashboard-repos button:text("Connect agent")');
+            const connectAgent = page.locator('#dashboard-repos').getByRole('button', { name: 'Connect agent' });
+            if (mobile) { await connectAgent.tap(); } else { await connectAgent.click(); }
             await page.locator('#agent-name').fill('Helper');
             await press('#web-agent-create');
             await expect(page.locator('#web-agent-list')).toContainText('Helper · Read only');
@@ -579,6 +596,82 @@ for (const mobile of [false, true]) {
         });
     });
 }
+test('repository picker isolates GitHub owners and sorts every page by push time', async ({ page }) => {
+    const requests = [];
+    await page.route('**/github/ui/**', async route => {
+        const url = new URL(route.request().url());
+        const query = url.searchParams;
+        const owner = query.get('installationId');
+        const first = query.get('page') === '1';
+        const action = url.pathname.split('/').pop();
+        if (action === 'repositories') { requests.push(owner); }
+        const responses = {
+            session: { enabled: true, login: 'reader', browserOnly: true, installUrl: 'https://github.com/' },
+            installations: first ? { installations: [{ id: 12, account: 'studio', type: 'Organization' }], next: 2 }
+                : { installations: [{ id: 3, account: 'reader', type: 'User' }] },
+            repositories: owner === '3' ? { repositories: [{ id: 6, name: 'reader/personal' }] } :
+                first ? { repositories: [{ id: 7, name: 'studio/empty', pushedAt: null },
+                    { id: 8, name: 'studio/old', pushedAt: '2025-06-22T00:00:00Z' }], next: 2 } :
+                    { repositories: [{ id: 9, name: 'studio/team', private: true, pushedAt: '2026-01-04T00:00:00Z' }] },
+            dashboard: { repositories: [] }
+        };
+        if (action === 'connect') { return route.fulfill({ status: 403, json: { error: 'Access changed' } }); }
+        await route.fulfill({ json: responses[action] });
+    });
+    await page.goto(base + '/?view=dashboard');
+    await page.locator('#home-repositories').click();
+    const names = page.locator('#github-repos strong');
+    await expect(names).toHaveText(['reader/personal']);
+    expect(requests).toEqual(['3']);
+    await page.getByRole('combobox', { name: /account or organization/i }).click();
+    await page.getByRole('option', { name: 'studio · Organization' }).click();
+    await expect(names).toHaveText(['studio/team', 'studio/old', 'studio/empty']);
+    expect(requests).toEqual(['3', '12', '12']);
+    const rows = page.locator('#github-repos button');
+    await rows.first().press('ArrowDown');
+    await expect(rows.nth(1)).toBeFocused();
+    await page.locator('#github-filter').fill('team');
+    await expect(names).toHaveText(['studio/team']);
+    const connect = page.waitForRequest(req => req.url().includes('/github/ui/connect?'));
+    await rows.first().click();
+    const query = new URL((await connect).url()).searchParams;
+    expect(query.get('installationId')).toBe('12');
+    expect(query.get('repositoryId')).toBe('9');
+    await expect(page.locator('#github-message')).toHaveText('Access changed');
+});
+
+test('React Bits follows the active workspace controls and respects reduced motion', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openCheckout(page);
+    await expect(page.locator('.files-title .gradient-text__content')).toHaveText('Explorer');
+    const zoom = page.locator('#zoom-in');
+    await zoom.hover();
+    await expect.poll(() => zoom.locator('svg').evaluate(icon => parseFloat(getComputedStyle(icon).scale))).toBeGreaterThan(1);
+    await expect(page.locator('.graph-controls .spotlight-card__light')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.bits-dock, .card-light')).toHaveCount(0);
+    await zoom.click();
+    await expect(page.locator('#zoom-reset')).not.toHaveText('100%');
+});
+
+test('focus follows search and restores the full network', async ({ page }) => {
+    await openCheckout(page);
+    const toggle = page.locator('#focus-connections');
+    const summary = page.locator('#graph-summary');
+    await expect(summary).toContainText('14 of 14 files');
+    const original = await summary.textContent();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(summary).toContainText('Focus ·');
+    await page.locator('#node-find').fill('README.md');
+    await page.locator('#node-find').press('Enter');
+    await expect(page.locator('#file-name')).toHaveText('README.md');
+    await expect(summary).toHaveText('Focus · 1 of 14 files · 0 visible imports');
+    await toggle.click();
+    await expect(summary).toHaveText(original);
+    await expect(page.locator('#file-name')).toHaveText('README.md');
+});
+
 test('graph filters, find, usage and browser history', async ({ page }) => {
     await page.locator('[data-page=usage]').click();
     await expect(page.locator('#metrics .stat').first()).toContainText('File opens0');
@@ -803,9 +896,41 @@ test('signed-out visitors see only the account entry page on desktop and phone',
             { assetsDir: path.resolve('dist/cloud-web') });
         for (const viewport of [{ width: 1440, height: 900 }, { width: 912, height: 768 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
             await page.setViewportSize(viewport);
+            const home = await page.goto(origin + '/');
+            expect(home.status()).toBe(200);
+            await expect(page.locator('h1 .gradient-text__content')).toHaveText('connects.');
+            if (viewport.width === 1440) {
+                const card = page.locator('#workflow li').first();
+                await card.hover();
+                await expect(card.locator('.spotlight-card__light')).toHaveCount(0);
+            }
+            await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + '/');
+            await expect(page.locator('h1')).toHaveCount(1);
+            const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+            expect(schema.url).toBe(origin + '/');
+            await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', schema.image);
+            const image = await page.request.get(schema.image);
+            expect(image.headers()['content-type']).toBe('image/png');
+            const bytes = await image.body();
+            expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+            await expect(page.locator('.layers')).toBeVisible();
+            expect(await page.locator('.layers').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+            await page.getByRole('link', { name: 'Try the demo' }).click();
+            await expect(page).toHaveURL(origin + '/#tour');
+            expect(schema.offers.price).toBe('0');
+            const pricing = page.getByRole('region', { name: 'Free for individual users.' });
+            await expect(pricing.getByRole('link', { name: 'Get started for free' })).toHaveAttribute('href', /\/auth\/sign-in\?returnTo=/);
+            await expect(pricing.getByRole('heading', { name: 'Heavy users and large teams' })).toBeVisible();
+            await page.getByText('How much does CodeMap cost?').click();
+            for (const section of [pricing, page.locator('#faq')]) {
+                const email = section.getByRole('link', { name: 'adityamali@netgarage.in' });
+                await expect(email).toBeVisible();
+                await expect(email).toHaveAttribute('href', 'mailto:adityamali@netgarage.in');
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             await page.goto(origin + '/?workspace=local');
             await expect(page).toHaveURL(/\/auth\/login\?/);
-            await expect(page.getByRole('heading', { name: 'Your code, connected.' })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'See how your code connects.' })).toBeVisible();
             const logo = page.locator('nav .brand img');
             await expect(logo).toHaveAccessibleName('CodeMap');
             await expect.poll(() => logo.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
@@ -827,6 +952,7 @@ test('signed-out visitors see only the account entry page on desktop and phone',
             await expect(page.locator('#workspace')).toHaveCount(0);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             expect((await page.request.get(origin + '/workbench.js')).status()).toBe(401);
+            expect((await page.request.get(origin + '/effects.js')).status()).toBe(401);
         }
     } finally {
         gateway.closeAllConnections(); await new Promise(resolve => gateway.close(resolve));
@@ -837,12 +963,27 @@ test('signed-out visitors see only the account entry page on desktop and phone',
 test('dashboard filters, project picker and page layouts stay usable across widths', async ({ page }) => {
     const repositories = ['ready', 'queued', 'stale'].map((state, i) => ({
         id: 'gh-1-' + (i + 1), repository: ['team/orders', 'team/gateway', 'team/checkout'][i],
-        revision: 'abcdef012345', admin: true, state
+        revision: 'abcdef012345', admin: true, state,
+        preview: { files: 3, imports: 2, language: 'TypeScript', arcs: [[0, 1, 1], [0, 2, 1]], columns: 3 }
     }));
     await page.route('**/github/ui/**', route => route.fulfill({ json: route.request().url().includes('dashboard')
         ? { repositories } : { enabled: true, browserOnly: true, login: 'reader' } }));
     await page.goto(base + '/?view=dashboard');
     await expect(page.locator('#dashboard-repos li')).toHaveCount(3);
+    await expect(page.locator('#dashboard-title .gradient-text__content')).toHaveText('Connected repositories');
+    await expect(page.locator('#sync-percent')).toHaveText('33%');
+    await expect(page.locator('#total-files')).toHaveText('9');
+    await expect(page.locator('#total-imports')).toHaveText('6');
+    await expect(page.locator('.import-arcs')).toHaveCount(3);
+    const layout = page.getByRole('button', { name: 'Compact list' });
+    await layout.click();
+    await page.reload();
+    await expect(layout).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#dashboard-repos')).toHaveClass(/compact-list/);
+    await layout.click();
+    await expect(layout).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('.repo-card').first().hover();
+    await expect(page.locator('.repo-card .spotlight-card')).toHaveCount(0);
     await page.locator('#sync-breakdown button').filter({ hasText: 'Needs attention' }).click();
     await expect(page.locator('.repo-card:visible h3')).toHaveText('team/checkout');
     await page.locator('#repo-query').fill('orders');
@@ -855,7 +996,15 @@ test('dashboard filters, project picker and page layouts stay usable across widt
             await page.locator(name === 'dashboard' ? '#dashboard' : '[data-page=' + name + ']').click();
             const surface = page.locator(name === 'dashboard' ? '#web-home' : '#account');
             await expect(surface).toBeVisible();
-            if (name === 'dashboard') { await expect(page.locator('#home-repositories')).toBeVisible(); }
+            if (name === 'dashboard') {
+                await expect(page.locator('#home-repositories')).toBeVisible();
+                await expect(page.locator('#dashboard-repos li')).toHaveCount(3);
+                const row = page.locator('.repo-card').first();
+                expect(await row.evaluate(card => {
+                    const buttons = [...card.querySelectorAll('button')];
+                    return buttons.every(b => b.getBoundingClientRect().top === buttons[0].getBoundingClientRect().top);
+                }), 'Single action row at ' + width).toBe(true);
+            }
             if (name === 'recent' || name === 'pilot') { await expect(page.locator('#picker-list button')).toHaveCount(3); }
             if (name === 'connections') {
                 await page.locator('#connection-filter').fill('orders');
@@ -885,8 +1034,10 @@ test('recent files restore selection and icon dismissals retain accessible names
     expect(await controls.count()).toBeGreaterThan(10);
     expect(await controls.evaluateAll(nodes => nodes.every(button => button.getAttribute('aria-label') &&
         !button.textContent.trim() && button.querySelector('use[href="#i-close"]')))).toBe(true);
-    await page.locator('#agent-memory-open').click();
-    await page.locator('#agent-memory-close').click();
+    await page.locator('#details-tab').press('ArrowRight');
+    await expect(page.locator('#memory-tab')).toBeFocused();
+    await expect(page.locator('#agent-memory')).toBeVisible();
+    await page.locator('#code-tab').click();
     await expect(page.locator('#agent-memory')).toBeHidden();
 });
 
@@ -933,6 +1084,32 @@ test('status feedback, Escape and destructive confirmation work with reduced mot
     await expect(page.locator('#connections-page')).toBeVisible();
 });
 
+test('appearance and editor settings persist and reset together', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('codemap.ui.theme', 'midnight'));
+    await page.goto(base + '/?view=dashboard&page=settings');
+    await expect(page.locator('#profile-account')).not.toHaveAttribute('href', /.+/);
+    await expect(page.locator('#desktop-scale')).toHaveValue('0.9');
+    await expect(page.getByRole('radiogroup', { name: 'Color theme' })).toHaveCount(0);
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(18, 18, 18)');
+    await page.getByRole('radio', { name: 'Violet' }).check();
+    await page.locator('#compactRepositories').check();
+    await page.locator('#desktop-scale').selectOption('0.95', { force: true });
+    for (const id of ['line-spacing', 'tab-width']) {
+        await page.locator('#' + id).selectOption({ index: 0 }, { force: true });
+    }
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'violet');
+    await expect(page.locator('#dashboard-repos')).toHaveClass(/compact-list/);
+    await expect(page.locator('#desktop-scale')).toHaveValue('0.95');
+    await expect(page.locator('#source')).toHaveCSS('tab-size', '2');
+    await expect(page.locator('#source')).toHaveCSS('line-height', '19.5px');
+    await page.locator('#restore-settings').click();
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'mint');
+    await expect(page.locator('#desktop-scale')).toHaveValue('0.9');
+    await expect(page.locator('#compactRepositories')).not.toBeChecked();
+    await expect(page.locator('#source')).toHaveCSS('tab-size', '4');
+});
+
 test('custom menus commit, cancel and reflect restored preferences', async ({ page }) => {
     const repositories = ['ready', 'queued'].map((state, i) => ({
         id: 'gh-1-' + (i + 1), repository: 'team/' + state, state, revision: 'abcdef012345'
@@ -969,3 +1146,46 @@ test('custom menus commit, cancel and reflect restored preferences', async ({ pa
     await font.press('Tab');
     await expect(page.getByRole('listbox')).toBeHidden();
 });
+
+for (const width of [1440, 390, 320]) {
+    test('Razorpay billing displays seat totals and confirms cancellation at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 830 });
+        await page.route('**/auth/session', route => route.fulfill({ json: { enabled: true, user: { name: 'Pilot' } } }));
+        await page.route('**/github/ui/session', route => route.fulfill({ json: { enabled: true, browserOnly: true } }));
+        const state = { enabled: true, own: true, tier: 'Free', used: 123, connected: 2, repositories: 3, requests: 2000,
+            prices: [{ currency:'USD', tier:'Pro', period:'monthly', code:'USD_Pro_monthly', amount:900 },
+                { currency:'USD', tier:'Team', period:'monthly', code:'USD_Team_monthly', amount:1500 }] };
+        const actions = [];
+        await page.route('**/billing/account', route => {
+            if (route.request().method() === 'POST') {
+                const input = route.request().postDataJSON();
+                actions.push(input);
+                if (input.action === 'checkout') {
+                    Object.assign(state, { tier:'Team', members:[], seats:3, requests:150000, repositories:100,
+                        subscription: { id:'sub_demo', status:'active', code:input.code, seats:3 } });
+                } else if (input.action === 'cancel') { state.subscription.cancelling = true; }
+            }
+            return route.fulfill({ json: state });
+        });
+        await page.goto(base + '/?view=dashboard&page=settings&section=billing');
+        const controls = page.locator('#billing-controls');
+        await controls.getByRole('combobox', { name:'Subscription' }).click();
+        await page.getByRole('option', { name:'Team · monthly' }).click();
+        await controls.getByRole('spinbutton').fill('2');
+        await controls.getByRole('button', { name:'Add one seat' }).click();
+        await expect(controls).toContainText('45 per month');
+        await controls.getByRole('button', { name:'Continue to Razorpay' }).click();
+        const cancel = controls.getByRole('button', { name:'Cancel renewal' });
+        await expect(cancel).toBeVisible();
+        expect(actions).toEqual([{ action:'checkout', code:'USD_Team_monthly', seats:3 }]);
+        expect(await controls.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await cancel.click();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('alertdialog')).toBeHidden();
+        expect(actions).toHaveLength(1);
+        await cancel.click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel renewal' }).click();
+        await expect(controls).toContainText('Renewal cancelled');
+        expect(actions[1]).toEqual({ action:'cancel', subscription:'sub_demo' });
+    });
+}

@@ -14,6 +14,7 @@ import { ContextService } from '../context/ContextService';
 import { ImpactScopeError, impactSchema } from '../context/Impact';
 import { GitHubBrowser } from './GitHubBrowser';
 import { reply } from './http';
+import { Billing, BillingError } from './Billing';
 import { AccessLog } from './AccessLog';
 import { sharedState } from './SharedState';
 import { Pilot, PilotError, pilotBody, importCoverage } from './Pilot';
@@ -109,6 +110,8 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         waitUntil?: (job: Promise<void>) => void } = {}) {
     const { workspaces, enrollment, stateDir } = await loadWorkspaces(env, request);
     const identity = await NetGarageAuth.configure(env, request);
+    const billing = identity ? new Billing(env, request) : undefined;
+    if (enrollment && billing?.enabled) { enrollment.billing = billing; }
     const log = new AccessLog(env);
     const org = identity?.organization;
     if (org) { await log.record(org.id, 'startup', 'server'); }
@@ -186,6 +189,18 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         if (env.CODEMAP_RELEASE?.match(/^[a-f0-9]{40}$/)) { response.setHeader('X-CodeMap-Release', env.CODEMAP_RELEASE); }
         const [pathname, search] = (request.url ?? '').split('?', 2);
         if (pathname === '/healthz' && request.method === 'GET') { return reply(response, 200, { status: 'ok' }); }
+        if (identity && request.method === 'GET' && (pathname === '/robots.txt' || pathname === '/sitemap.xml')) {
+            const site = identity.origin.origin;
+            const robots = pathname === '/robots.txt';
+            response.writeHead(200, { 'Content-Type': (robots ? 'text/plain' : 'application/xml') + '; charset=utf-8' });
+            response.end(robots
+                ? `User-agent: *\nAllow: /\nDisallow: /workspaces/\nDisallow: /github/\nDisallow: /auth/sign-in\nSitemap: ${site}/sitemap.xml\n`
+                : `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${site}/</loc></url></urlset>`);
+            return;
+        }
+        if (identity && billing && (pathname === '/billing/account' || pathname === '/billing/razorpay/webhook')) {
+            return billing.handle(request, response, identity, pathname !== '/billing/account');
+        }
         const route = pathname.match(workspaceRoute);
         // Static assets and sign-in requests do not need the hosted repository registry.
         if (env.SUPABASE_URL && enrollment && (route || pathname === '/readyz' || pathname.startsWith('/github/'))) {
@@ -210,15 +225,20 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         if ((origin !== undefined && (!browserWorkspaceRead || !sameHost)) || (browserWorkspaceRead && request.headers['sec-fetch-site'] === 'cross-site')) {
             return reply(response, 403, { error: 'Browser origins are not supported' });
         }
-        const appAsset = ['/', '/index.html', '/workbench.js', '/workbench.css', '/mobile.css', '/pages.css'].includes(pathname);
+        const appAsset = ['/', '/index.html', '/workbench.js', '/effects.js', '/workbench.css', '/mobile.css', '/pages.css'].includes(pathname);
         if (identity && appAsset && !await identity.binding(request)) {
             if (request.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+                // Serve the public homepage directly. Workspace links still go through the login flow.
+                if (pathname === '/' && [...new URLSearchParams(search).keys()].every(key => /^(utm_.*|gclid|fbclid)$/.test(key))) {
+                    return identity.landing(response, billing?.offers(request));
+                }
                 const returnTo = search && search.length <= 1900 ? '/?' + search : '/?view=dashboard';
                 response.writeHead(303, { Location: '/auth/login?returnTo=' + encodeURIComponent(returnTo) });
                 response.end(); return;
             }
             return reply(response, 401, { code: 'sign_in_required', error: 'Sign in to CodeMap to continue' });
         }
+        if (identity && appAsset) { response.setHeader('X-Robots-Tag', 'noindex'); }
         if (request.method === 'GET' && await serveWorkbenchAsset(pathname, assetsDir, response, request, !!identity)) { return; }
         if (pathname === '/readyz' && request.method === 'GET') {
             pendingProbe ??= storageReady().finally(() => { pendingProbe = undefined; });
@@ -246,7 +266,9 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             const query = new URLSearchParams(request.url.split('?')[1]);
             const input = enrollmentInput.safeParse({ installationId: query.get('installationId'), repository: query.get('repository') });
             if (!input.success) { return reply(response, 400, { error: 'Supply an installation ID and an owner/repository name' }); }
-            const project = await enrollment.enroll(input.data.installationId, input.data.repository, githubToken).catch(() => null);
+            const project = await enrollment.enroll(input.data.installationId, input.data.repository, githubToken)
+                .catch(error => error instanceof BillingError ? error : null);
+            if (project instanceof BillingError) { return reply(response, project.status, { error: project.message }); }
             if (project === null) { return reply(response, 503, { error: 'Repository enrollment is temporarily unavailable' }); }
             if (!project) { return reply(response, 403, { error: 'The GitHub user cannot read this installed repository' }); }
             await indexWorkspace(project.id);
@@ -265,7 +287,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         try { sessionToken = browserWorkspaceRead && request.headers.authorization === undefined ? await githubBrowser?.userToken(request) : undefined; }
         catch { return reply(response, 503, { error: 'GitHub connection refresh is temporarily unavailable. Try again shortly.' }); }
         let token = githubToken ?? sessionToken;
-        let grant: { principal: string; canWrite: () => boolean } | undefined;
+        let grant: { account?: string; principal: string; canWrite: () => boolean } | undefined;
         let allowed = authenticated(request, workspace);
         if (enrollment && enrolled && token) {
             if (checkingAccess >= 8) { return reply(response, 503, { error: 'CodeMap is busy checking repository access' }); }
@@ -400,6 +422,11 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             const server = createContextServer(checkout.index, false, { autoSession: true, graph: true,
                 shared: sharedState(route[1], tokenHash(bearer!).toString('hex'), env),
                 principal: grant?.principal, canWrite: grant?.canWrite ?? (() => !enrolled),
+                beforeContext: billing?.enabled && enrolled && enrollment ? async () => {
+                    const account = grant?.account ?? (githubToken ? await enrollment.billingActor(githubToken) : undefined);
+                    if (!account) { throw new Error('Connect an account to use hosted context.'); }
+                    await billing.consume(account);
+                } : undefined,
                 onContext: async () => { await (await pilot(checkout.index, route[1])).agentVerified(); } });
             const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true, maxRequestBodySize: 64 * 1024 });
             try {

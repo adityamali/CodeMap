@@ -1,6 +1,6 @@
 'use strict';
 
-module.exports = function pilotUI({ byId, enhanceChoice, create: el, getProject, requestJson, connect, agents, explore }) {
+module.exports = function pilotUI({ accountBilling, byId, enhanceChoice, create: el, getProject, requestJson, connect, agents, explore }) {
     let tab = new URLSearchParams(location.search).get('section') === 'billing' ? 'Billing' : 'Catalog', data, generation = 0;
     let polling;
     const content = byId('pilot-content');
@@ -249,7 +249,10 @@ module.exports = function pilotUI({ byId, enhanceChoice, create: el, getProject,
         if (!data.canManage) { node.append(el('p', '', 'Ask a repository administrator to manage billing.')); }
         content.append(node);
     }
-    function switchTab(next) { tab = next; render(); }
+    function switchTab(next) {
+        if (next === 'Billing' && !data?.billing?.configured && accountBilling()) { return; }
+        tab = next; render();
+    }
     function render() {
         clearTimeout(polling);
         status.textContent = ''; content.replaceChildren(); byId('catalog-setup').replaceChildren();

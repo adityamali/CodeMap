@@ -341,7 +341,18 @@ test('customer OIDC rejects unprovisioned users and revokes browser and persiste
 
 test('the workspace and every app asset require a session, including after logout and cached requests', async t => {
     const f = await fixture(undefined, true); t.after(() => f.close());
-    for (const path of ['/', '/?workspace=private', '/index.html']) {
+    assert.equal((await f.call('/billing/account')).status, 401);
+    assert.equal((await f.call('/billing/account', '', 'POST', 'https://foreign.example')).status, 403);
+    assert.equal((await f.call('/billing/razorpay/webhook')).status, 405);
+    const home = await f.call('/');
+    assert.equal(home.status, 200);
+    assert.equal(home.headers.get('x-robots-tag'), 'index, follow');
+    const page = await home.text();
+    assert.ok(page.includes('rel="canonical" href="' + origin + '/"'));
+    assert.ok(!page.includes('/workbench.js'));
+    assert.ok((await (await f.call('/robots.txt')).text()).includes('Sitemap: ' + origin + '/sitemap.xml'));
+    assert.ok((await (await f.call('/sitemap.xml')).text()).includes('<loc>' + origin + '/</loc>'));
+    for (const path of ['/?workspace=private', '/index.html']) {
         const response = await f.call(path);
         assert.equal(response.status, 303);
         assert.match(response.headers.get('location')!, /^\/auth\/login\?/);
@@ -355,6 +366,7 @@ test('the workspace and every app asset require a session, including after logou
     }
     const login = await f.call('/auth/login?returnTo=https://evil.example');
     assert.equal(login.status, 200);
+    assert.equal(login.headers.get('x-robots-tag'), 'noindex, follow');
     assert.match(await login.text(), /Sign in or create an account/);
     const destination = '/?repo=gh-1-2&file=src%2Fmain.ts';
     const failed = await (await f.login('alice', '', 'exchange', destination)).finish();
@@ -372,9 +384,11 @@ test('the workspace and every app asset require a session, including after logou
         assert.match(response.headers.get('cache-control')!, /private, no-store/);
         assert.match(response.headers.get('vary')!, /Cookie/);
     }
+    assert.deepEqual(await (await f.call('/billing/account', session)).json(), { enabled: false });
+    assert.equal((await f.call('/billing/account', session, 'POST', 'https://foreign.example')).status, 403);
     assert.equal((await f.call('/auth/login', session)).status, 303);
     assert.equal((await f.call('/auth/sign-out', session, 'POST', origin)).status, 200);
-    assert.equal((await f.call('/', session)).status, 303);
+    assert.equal((await f.call('/', session)).status, 200);
     assert.equal((await f.call('/workbench.js', session)).status, 401);
     assert.equal((await f.call('/%69ndex.html')).status, 404);
     assert.equal((await f.call('/api/index')).status, 404);

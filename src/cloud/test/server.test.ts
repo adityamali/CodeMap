@@ -471,7 +471,7 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
     await create({ cwd: alpha.root, file: snapshot, gzip: true }, ['checkout']);
     const archive = await fs.readFile(snapshot);
     const head = 'b'.repeat(40);
-    const project = { id: 22, full_name: 'example/alpha', private: true, permissions: { pull: true, admin: false } };
+    const project = { id: 22, full_name: 'example/alpha', private: true, pushed_at: '2026-10-01T12:00:00Z', permissions: { pull: true, admin: false } };
     let challenge: string | null = null;
     let exchanges = 0;
     const request: typeof fetch = async (input, init) => {
@@ -493,7 +493,7 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
                 return Response.json({ login: 'octocat' });
             case '/user/installations':
                 assert.equal(auth, 'Bearer ghu_member');
-                return Response.json({ total_count: 2, installations: [{ id: 12, account: { login: 'example' } },
+                return Response.json({ total_count: 2, installations: [{ id: 12, account: { login: 'example', type: 'Organization' } },
                     { id: 13, account: { login: 'suspended' }, suspended_at: '2026-10-10' }] });
             case '/user/installations/12/repositories':
                 assert.equal(auth, 'Bearer ghu_member');
@@ -555,9 +555,9 @@ test('GitHub browser sign-in binds the callback to the browser and connects read
         assert.deepEqual(await (await browser('session', { headers })).json(),
             { enabled: true, login: 'octocat', installUrl: 'https://github.com/apps/codemap-test/installations/new' });
         assert.equal((await browser('installed?installation_id=999', { headers })).headers.get('location'), '/?github=installed');
-        assert.deepEqual(await (await browser('installations', { headers })).json(), { installations: [{ id: 12, account: 'example' }] });
+        assert.deepEqual(await (await browser('installations', { headers })).json(), { installations: [{ id: 12, account: 'example', type: 'Organization' }] });
         assert.deepEqual(await (await browser('repositories?installationId=12', { headers })).json(), {
-            repositories: [{ id: 22, name: 'example/alpha', private: true, connected: false }]
+            repositories: [{ id: 22, name: 'example/alpha', private: true, pushedAt: '2026-10-01T12:00:00Z', connected: false }]
         });
         const post = (action: string, Origin = origin) => browser(action, { method: 'POST', headers: { ...headers, Origin } });
         assert.equal((await post('connect?installationId=12&repositoryId=22', 'https://another.example')).status, 403);

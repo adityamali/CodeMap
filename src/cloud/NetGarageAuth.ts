@@ -1,4 +1,5 @@
 import { Organization } from './Organization';
+import type { Price } from './Pricing';
 import { loginPage } from './Login';
 import { Records } from './Records';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -69,6 +70,10 @@ export class NetGarageAuth {
         return new NetGarageAuth(url, id, secret, request, await oidcClient(), await Accounts.open(env.CODEMAP_STATE_DIR, env.CODEMAP_CONNECTIONS_KEY, env, request), env);
     }
 
+    landing(response: ServerResponse, offers: Price[] = []) {
+        return loginPage(response, '/?view=dashboard', this.origin.origin, false, this.issuer === defaultIssuer, true, offers);
+    }
+
     private configuration() {
         this.pending ??= this.client.discovery(new URL(this.issuer), this.clientId, { id_token_signed_response_alg: 'RS256' },
             this.client.ClientSecretBasic(this.secret), {
@@ -129,7 +134,7 @@ export class NetGarageAuth {
             const target = new URL(this.returnPath(query.get('returnTo')), this.origin);
             const failed = target.searchParams.get('auth') === 'error' || query.get('error') === '1';
             target.searchParams.delete('auth');
-            return loginPage(response, target.search ? '/' + target.search : '/?view=dashboard', failed, this.issuer === defaultIssuer);
+            return loginPage(response, target.search ? '/' + target.search : '/?view=dashboard', this.origin.origin, failed, this.issuer === defaultIssuer);
         }
         if (pathname === '/auth/session') { return reply(response, 200, { enabled: true, user: await this.user(request) }); }
         if (pathname === '/auth/sign-out') {

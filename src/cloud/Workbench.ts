@@ -14,10 +14,14 @@ const assets = new Map([
     ['/', { file: 'index.html', mime: 'text/html; charset=utf-8' }],
     ['/codemap.svg', { file: 'codemap.svg', mime: 'image/svg+xml' }],
     ['/codemap-mark.svg', { file: 'codemap-mark.svg', mime: 'image/svg+xml' }],
+    ['/code-layers.svg', { file: 'code-layers.svg', mime: 'image/svg+xml' }],
+    ['/codemap-preview.png', { file: 'codemap-preview.png', mime: 'image/png' }],
+    ['/landing.js', { file: 'landing.js', mime: 'text/javascript; charset=utf-8' }],
     ['/landing.css', { file: 'landing.css', mime: 'text/css; charset=utf-8' }],
     ['/pages.css', { file: 'pages.css', mime: 'text/css; charset=utf-8' }],
     ['/mobile.css', { file: 'mobile.css', mime: 'text/css; charset=utf-8' }],
     ['/workbench.css', { file: 'workbench.css', mime: 'text/css; charset=utf-8' }],
+    ['/effects.js', { file: 'effects.js', mime: 'text/javascript; charset=utf-8' }],
     ['/workbench.js', { file: 'workbench.js', mime: 'text/javascript; charset=utf-8' }]
 ]);
 

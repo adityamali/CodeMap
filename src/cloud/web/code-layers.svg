@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 600" fill="none">
+<defs>
+ <linearGradient id="surface" x2=".8" y2="1">
+  <stop stop-color="#414a46"/><stop offset=".37" stop-color="#232926"/><stop offset="1" stop-color="#111715"/>
+ </linearGradient>
+ <linearGradient id="rim"><stop stop-color="#575f5c"/><stop offset=".45" stop-color="#262e2b"/><stop offset=".5" stop-color="#626d67"/><stop offset=".52" stop-color="#1c2621"/><stop offset=".97" stop-color="#0b100d"/><stop offset="1" stop-color="#62716a"/></linearGradient>
+ <linearGradient id="green" x2=".25" y2="1"><stop stop-color="#a0ffcb"/><stop offset=".56" stop-color="#3ecf8e"/><stop offset="1" stop-color="#00a56a"/></linearGradient>
+ <linearGradient id="line"><stop stop-color="#393939"/><stop offset=".52" stop-color="#c1d7cd"/><stop offset="1" stop-color="#53615a"/></linearGradient>
+ <radialGradient id="mint"><stop stop-color="#00ed90" stop-opacity=".55"/><stop offset="1" stop-color="#00955b" stop-opacity="0"/></radialGradient>
+ <radialGradient id="fade"><stop offset=".34" stop-color="white"/><stop offset="1"/></radialGradient>
+ <mask id="mask"><ellipse cx="360" cy="308" rx="365" ry="294" fill="url(#fade)"/></mask>
+ <pattern id="grid" patternUnits="userSpaceOnUse" width="96" height="52"><path d="M0 0L96 52M0 52L96 0" stroke="#91a79c" stroke-width=".6" opacity=".44"/><circle cx="48" cy="26" r="1.5" fill="#91aa9c"/></pattern>
+ <pattern id="holes" patternUnits="userSpaceOnUse" width="12" height="6.5"><path d="M0 0L12 6.5M0 6.5L12 0" stroke="#9cb5aa" opacity=".16" stroke-width=".55"/></pattern>
+ <path id="face" d="M-177 -9L-17 -96Q0 -105 17 -96L177 -9Q193 0 177 9L17 96Q0 105 -17 96L-177 9Q-193 0 -177 -9Z"/>
+ <g id="plate">
+  <path d="M-185 0V14Q-185 20 -177 24L-17 111Q0 120 17 111L177 24Q185 20 185 14V0" fill="url(#rim)" stroke="#515953"/>
+  <use xlink:href="#face" fill="url(#surface)" stroke="url(#line)" stroke-width="1.5"/>
+  <use xlink:href="#face" fill="url(#holes)"/>
+  <use xlink:href="#face" transform="scale(.91)" stroke="#87968f" stroke-opacity=".45"/>
+  <path d="M-154 29l24 13m5 3 4 2m5 3 4 2" stroke="#68efad" stroke-width="3" stroke-linecap="round"/>
+  <path d="M111 53l35 -19" stroke="#040807" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <g id="pin">
+  <ellipse rx="24" ry="13" fill="url(#mint)"/>
+  <ellipse rx="11" ry="6.4" fill="#0f2119" stroke="#398160"/>
+  <ellipse rx="5.6" ry="3.2" fill="#71ffc0"/>
+ </g>
+ <g id="node">
+  <use xlink:href="#plate" transform="scale(.245 .26)"/>
+  <use xlink:href="#pin"/>
+ </g>
+ <g id="branch">
+  <path d="M0 0l51 28h47l139 75v32" stroke="#42d894" stroke-width="1.6"/>
+  <path d="M220 94l17 9v32" stroke="#a5ffd9" stroke-width="2"/>
+  <use xlink:href="#node" x="237" y="136"/>
+ </g>
+</defs>
+<g mask="url(#mask)">
+ <path fill="url(#grid)" d="M0 0H720V600H0Z"/>
+ <g stroke="#5cd79e" stroke-dasharray="4 5" opacity=".68"><path d="M0 102L708 485M0 490L720 100M360 0V592M0 367L618 32M718 367L100 32"/></g>
+ <g fill="url(#mint)"><ellipse cx="360" cy="353" rx="325" ry="223" opacity=".42"/><ellipse cx="360" cy="422" rx="222" ry="119"/></g>
+</g>
+<g transform="translate(360 290)">
+ <g stroke="#669781" stroke-width="1.3" stroke-dasharray="4 4"><path d="M-112 -44L-238 -112v-23M112 -44L238 -112v-23M0 55L-181 153v30M0 55L181 153v30"/></g>
+ <use xlink:href="#node" x="-238" y="-136"/><use xlink:href="#node" x="238" y="-136"/>
+ <use xlink:href="#pin" x="-181" y="183"/><use xlink:href="#pin" x="181" y="183"/>
+ <use xlink:href="#plate" y="89"/>
+ <use xlink:href="#face" y="78" fill="#103c2b" stroke="#34cc86" stroke-width="1.5"/>
+ <ellipse cy="65" rx="214" ry="126" fill="url(#mint)"/>
+ <use xlink:href="#plate" y="33"/>
+ <use xlink:href="#face" y="23" fill="#11573c" stroke="#63ffc0" stroke-width="2"/>
+ <ellipse cy="17" rx="224" ry="124" fill="url(#mint)"/>
+ <use xlink:href="#plate" y="-24"/>
+ <use xlink:href="#branch" x="0" y="-19"/><use xlink:href="#branch" transform="translate(0 -19) scale(-1 1)"/>
+ <path d="M-114 -24l114 -62 114 62M0 36v-96" stroke="#59dc96" stroke-width="1.4"/>
+ <use xlink:href="#pin" x="-114" y="-24"/><use xlink:href="#pin" x="114" y="-24"/><use xlink:href="#pin" y="36"/>
+ <path d="M-114 -24v-87M114 -24v-87M0 36v-85" stroke="#61f8b0" stroke-dasharray="4 5"/>
+ <ellipse cy="-55" rx="179" ry="96" fill="url(#mint)"/>
+ <use xlink:href="#plate" transform="translate(0 -112) scale(.78)"/>
+ <g transform="translate(0 -112) scale(1 .55) rotate(-29) translate(-63 -64)">
+  <path fill="url(#green)" d="M106 22.56A59 59 0 1 0 119.51 84H91.5A34 34 0 1 1 83 35.8Z M122 31 77 77 47 82 62 56Z"/>
+ </g>
+</g>
+</svg>
