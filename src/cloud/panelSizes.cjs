@@ -8,7 +8,8 @@ module.exports = function panelSizes(workspace, handles, read, save) {
     let sizes = [], max = [];
     function layout() {
         const room = workspace.clientWidth - 414;
-        const initial = workspace.clientWidth < 1180 ? [228, 320] : defaults;
+        const density = Number(getComputedStyle(workspace).getPropertyValue('--ui-scale')) || 1;
+        const initial = (workspace.clientWidth < 1180 ? [228, 320] : defaults).map(width => Math.round(width * density));
         if (room < minimum[0] + minimum[1]) { return; }
         const size = (i, limit) => Math.max(minimum[i], Math.min(preferred[i] ?? initial[i], limit));
         sizes[0] = size(0, room - minimum[1]);

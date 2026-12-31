@@ -79,13 +79,17 @@ function relationshipLinks(nodes, links) {
     return layoutLinks;
 }
 
-function relationshipSimulation(nodes, layoutLinks) {
+function relationshipSimulation(nodes, layoutLinks, aspect = 1) {
+    // Give the center of medium-sized maps room for labels and touch targets.
+    const spread = nodes.length > 24 && nodes.length <= 400;
+    const stretch = spread ? Math.max(.48, Math.min(2, aspect)) : 1;
     return forceSimulation(nodes)
         .force('links', forceLink(layoutLinks).distance(edge => 190 - 120 * edge.affinity)
             .strength(edge => .12 + .65 * edge.affinity))
         .force('charge', forceManyBody().strength(-650).distanceMax(600))
-        .force('avoid', forceCollide(43))
-        .force('x', forceX().strength(.035)).force('y', forceY().strength(.035))
+        .force('avoid', spread ? forceCollide(72).iterations(3) : forceCollide(43))
+        .force('x', forceX().strength((spread ? .09 : .035) / stretch))
+        .force('y', forceY().strength((spread ? .09 : .035) * stretch))
         .alphaDecay(.075).stop();
 }
 
@@ -148,7 +152,6 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     const theme = getComputedStyle(canvas);
     const incomingColor = theme.getPropertyValue('--incoming').trim();
     const outgoingColor = theme.getPropertyValue('--outgoing').trim();
-    const selectedColor = theme.getPropertyValue('--selected').trim();
     let nodes = [], links = [], ranked = [], selected, hovered, drag, simulation, frame;
     let lanes = false;
     let width = 0, height = 0, fitScale = 1, scale = 1, dx = 0, dy = 0, fitted = true;
@@ -179,6 +182,33 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     const radius = n => Math.min(30, Math.max(2, n.radius * Math.sqrt(scale)));
     let original, getCurrent, lastQuery, travel;
     const recenter = byId('recenter');
+    const focusButton = byId('focus-connections');
+    let direct = false;
+    function updateSummary() {
+        if (!original) { return; }
+        const fileCount = direct ? selected.neighbors.size + 1 : nodes.length;
+        const edgeCount = direct ? selected.edges.length : links.length;
+        summary.textContent = (direct ? 'Focus · ' : '') + fileCount + ' of ' + original.paths.length +
+            ' files · ' + edgeCount + ' visible imports' +
+            (folder.value || language.value ? ' · Connections outside these filters are hidden.' : '');
+    }
+    function setDirect(value) {
+        direct = value;
+        hovered = undefined;
+        focusButton.setAttribute('aria-pressed', String(value));
+        focusButton.title = value ? 'Show the full network' : 'Show only direct connections';
+        if (!focusButton.hidden) { byId('zoom-reset').title = value ? 'Fit direct connections' : 'Fit all files'; }
+    }
+    focusButton.onclick = () => {
+        if (!selected) { return; }
+        setDirect(!direct);
+        updateSummary();
+        fit();
+        announce(direct ? selected.path + ' · ' + selected.neighbors.size + ' directly connected files' : 'Full network restored');
+    };
+    function visible(node) {
+        return !direct || node === selected || selected.neighbors.has(node);
+    }
     function stopTravel() {
         cancelAnimationFrame(travel?.frame);
         travel = undefined;
@@ -203,6 +233,8 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     function reset(clear = true) {
         stopTravel();
         recenter.disabled = true;
+        focusButton.disabled = true;
+        setDirect(false);
         if (clear) {
             original = undefined;
             find.value = '';
@@ -241,11 +273,12 @@ function network({ search, folder, language, find, announce, canvas, status, ope
         if (lanes && !nodes.some(n => n.fx !== null && n.fx !== undefined)) { laneLayout(nodes, ranked[0], width, height); }
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         for (const n of nodes) {
+            if (!visible(n)) { continue; }
             x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x);
             y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y);
         }
         // Rotate the initial layout to use a tall phone canvas without distorting links.
-        if (!lanes && height > width * 1.35 && x1-x0 > y1-y0 && (simulation?.alpha() ?? 0) < .001 && !nodes.some(n => n.fx !== undefined && n.fx !== null)) {
+        if (!direct && !lanes && height > width * 1.35 && x1-x0 > y1-y0 && (simulation?.alpha() ?? 0) < .001 && !nodes.some(n => n.fx !== undefined && n.fx !== null)) {
             for (const node of nodes) { [node.x, node.y] = [node.y, node.x]; }
             [x0,x1,y0,y1] = [y0,y1,x0,x1];
         }
@@ -283,11 +316,12 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     }
     const fileIcon = new Path2D('M4 2H13L19 8V22H4Z M13 2V8H19 M8 13h7M8 17h5');
     const codeIcon = new Path2D('M8 6L2 12L8 18M16 6L22 12L16 18M14 3L10 21');
-    function drawLanes(focus) {
+    function drawLanes(focus, selectedColor, accent) {
         hitLabels.length = 0;
         const unit = Math.min(scale, 1.18);
         const hub = ranked[0];
         for (const n of nodes) {
+            if (!visible(n)) { continue; }
             const small = n !== hub && !hub.neighbors.has(n);
             const w = small ? Math.min(116, 96*unit) : Math.min(184, 157*unit);
             const h = small ? 34 : Math.min(68, 60*unit);
@@ -297,6 +331,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
         }
         ctx.lineCap = 'round';
         for (const {source:a, target:b} of links) {
+            if (direct && a !== selected && b !== selected) { continue; }
             const dir = a.px <= b.px ? 1 : -1;
             const x = a.px + dir*a.halfWidth, end = b.px - dir*b.halfWidth;
             const mid = (x+end)/2;
@@ -328,10 +363,10 @@ function network({ search, folder, language, find, announce, canvas, status, ope
             ctx.beginPath(); ctx.roundRect(x,y,w,h,corner); ctx.fill();
             ctx.restore();
             ctx.lineWidth = n === hovered ? 1.5 : 1;
-            ctx.strokeStyle = n === hovered ? '#3ecf8e' : active ? '#3ecf8e' : '#ffffff0e';
+            ctx.strokeStyle = n === hovered || active ? accent : '#ffffff0e';
             ctx.stroke();
             if (active) {
-                ctx.strokeStyle = '#3ecf8e40'; ctx.lineWidth = 2;
+                ctx.strokeStyle = accent + '40'; ctx.lineWidth = 2;
                 ctx.beginPath(); ctx.roundRect(x-4,y-4,w+8,h+8,corner+4); ctx.stroke();
             }
             const inset = unit < .95 ? 8 : 12;
@@ -364,13 +399,20 @@ function network({ search, folder, language, find, announce, canvas, status, ope
         frame = requestAnimationFrame(() => {
             frame = undefined;
             if (!canvas.clientWidth) { return; }
+            const accent = theme.getPropertyValue('--accent').trim();
+            const selectedColor = theme.getPropertyValue('--selected').trim();
             const zoomState = [Math.round(100 * scale / fitScale), scale <= fitScale / 5, scale >= Math.max(10, fitScale * 8)];
             const zoomKey = zoomState.join(':');
             if (zoomKey !== previousZoom) { updateZoom(...zoomState); previousZoom = zoomKey; }
             ctx.clearRect(0, 0, width, height);
             const focus = selected || hovered;
+            const imports = new Set();
+            if (focus) {
+                for (const edge of focus.edges) { if (edge.source === focus) { imports.add(edge.target); } }
+            }
             hitGrid.clear();
             for (const node of nodes) {
+                if (!visible(node)) { continue; }
                 node.px = node.x * scale + dx;
                 node.py = node.y * scale + dy;
                 if (node.px >= -42 && node.py >= -42 && node.px <= width+42 && node.py <= height+42) {
@@ -380,12 +422,12 @@ function network({ search, folder, language, find, announce, canvas, status, ope
                 }
             }
             if (lanes && scale >= .70 && width >= 480) {
-                drawLanes(focus);
+                drawLanes(focus, selectedColor, accent);
                 return;
             }
             // Batch ordinary edges. Draw highlighted, directed links over them.
             // Three batches retain cheap canvas drawing while showing affinity.
-            for (let band = 0; band < 3; band++) {
+            for (let band = 0; !direct && band < 3; band++) {
                 ctx.beginPath();
                 for (const {source, target, affinity} of links) {
                     if (Math.min(2, Math.floor((affinity - .55) * 7)) !== band) { continue; }
@@ -394,11 +436,11 @@ function network({ search, folder, language, find, announce, canvas, status, ope
                     ctx.moveTo(source.px, source.py);
                     ctx.lineTo(target.px, target.py);
                 }
-                ctx.strokeStyle = links.length > 500 ? ['#697b942e', '#8196b454', '#9cafd880'][band] : ['#7c899d', '#9eacbe', '#bfcee4'][band];
-                ctx.lineWidth = .8 + band * .8;
+                ctx.strokeStyle = links.length > 500 ? ['#697b942e', '#8196b454', '#9cafd880'][band] : ['#64748580', '#899bad99', '#bbc8d6aa'][band];
+                ctx.lineWidth = .8 + band * .55;
                 ctx.stroke();
             }
-            for (const {source, target, affinity} of (links.length > 100 ? focus?.edges ?? [] : links)) {
+            for (const {source, target, affinity} of (direct || links.length > 100 ? focus?.edges ?? [] : links)) {
                 ctx.lineWidth = 1 + (affinity - .55) * 5;
                 const angle = Math.atan2(target.py - source.py, target.px - source.px);
                 const c = Math.cos(angle), s = Math.sin(angle);
@@ -419,14 +461,18 @@ function network({ search, folder, language, find, announce, canvas, status, ope
             ctx.setLineDash([]);
             const labels = [];
             for (const n of ranked) {
+                if (!visible(n)) { continue; }
                 const x = n.px, y = n.py, r = radius(n);
                 if (x < -r || y < -r || x > width + r || y > height + r) { continue; }
                 const active = n === selected || n === hovered;
-                ctx.fillStyle = active ? selectedColor : focus && !focus.neighbors.has(n) ? '#898989' : n.color;
+                ctx.fillStyle = active ? selectedColor : !focus ? n.color :
+                    !focus.neighbors.has(n) ? '#74808b' : imports.has(n) ? outgoingColor : incomingColor;
                 ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
                 if (active) {
-                    ctx.beginPath(); ctx.arc(x,y,r+3,0,Math.PI*2);
-                    ctx.strokeStyle = '#f1f1f1'; ctx.stroke();
+                    ctx.beginPath(); ctx.arc(x,y,r+6,0,Math.PI*2);
+                    ctx.lineWidth = 6; ctx.strokeStyle = accent + '38'; ctx.stroke();
+                    ctx.beginPath(); ctx.arc(x,y,r+2,0,Math.PI*2);
+                    ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
                 }
                 if (n === selected) { labels.unshift(n); }
                 else if (active || labels.length < 180) { labels.push(n); }
@@ -434,37 +480,52 @@ function network({ search, folder, language, find, announce, canvas, status, ope
             hitLabels.length = 0;
             ctx.font = '13px -apple-system, BlinkMacSystemFont, sans-serif';
             ctx.textBaseline = 'middle';
+            // Reserve space for the selected file and its direct connections first.
+            if (focus) {
+                const priority = n => n === focus ? 3 : n === hovered ? 2 : Number(focus.neighbors.has(n));
+                labels.sort((a,b) => priority(b) - priority(a));
+            }
+            // Increase detail as the user zooms in. Leave a quiet margin around each label.
+            const budget = Math.max(8, Math.floor(width * height / 24500 * Math.max(1, scale / fitScale)));
             for (const n of labels) {
                 const active = n === selected || n === hovered;
+                if (!active && !direct && hitLabels.length >= budget) { continue; }
                 const text = n === hovered && scale > fitScale * 1.25 ? n.path : n.name;
                 let measured = labelWidths.get(text);
                 if (measured === undefined) { measured = ctx.measureText(text).width; labelWidths.set(text, measured); }
                 const w = Math.min(width - 16, measured + 10);
                 const x = Math.max(6, Math.min(width - w - 6, n.px - w / 2));
-                const below = n.py + radius(n) + 6;
+                const below = n.py + radius(n) + (active ? 10 : 5);
                 const above = n.py - radius(n) - 24;
                 const y = [below, above, below + 22, above - 22].find(top => top >= 30 && top < height - 20 &&
-                    !hitLabels.some(b => x < b.x + b.w && x+w > b.x && Math.abs(top-b.y) < 20) &&
+                    !hitLabels.some(b => x < b.x + b.w + 5 && x+w+5 > b.x && Math.abs(top-b.y) < 23) &&
                     !labels.some(o => o !== n && Math.abs(o.py - top - 9) < radius(o) + 9 &&
-                        o.px > x - radius(o) && o.px < x+w+radius(o))) ?? (active ? below : undefined);
+                        o.px > x - radius(o) && o.px < x+w+radius(o))) ?? (active ? Math.max(0, Math.min(height - 19, below)) : undefined);
                 if (y === undefined) { continue; }
-                ctx.fillStyle = active ? '#006239' : '#121212ef';
+                ctx.fillStyle = active ? accent : '#121616ed';
                 if (y > below + 1 || y < above - 1) {
                     ctx.beginPath(); ctx.moveTo(n.px, n.py); ctx.lineTo(x+w/2,y+9);
                     ctx.strokeStyle = '#777777'; ctx.lineWidth = .7; ctx.stroke();
                 }
                 ctx.beginPath(); ctx.roundRect(x,y,w,18,7); ctx.fill();
-                ctx.fillStyle = active ? '#fff' : '#e5e7ee';
+                ctx.fillStyle = active ? '#09291b' : focus && !focus.neighbors.has(n) ? '#b1bbc4' : '#f0f6fc';
                 ctx.fillText(text,x+5,y+9,w-10);
                 hitLabels.push({x,y,w,node:n});
             }
         });
     }
     function select(path, reveal = false) {
+        const prior = selected;
         selected = nodes.find(n => n.path === path);
-        recenter.disabled = !selected;
+        recenter.disabled = focusButton.disabled = !selected;
+        if (direct && selected !== prior) {
+            hovered = undefined;
+            if (!selected) { setDirect(false); }
+            updateSummary();
+            fit();
+        }
         byId('selection-visibility').hidden = !path || !!selected;
-        if (selected && reveal && !travel && (selected.px < 10 || selected.py < 20 || selected.px > width-10 || selected.py > height-50)) {
+        if (selected && reveal && !direct && !travel && (selected.px < 10 || selected.py < 20 || selected.px > width-10 || selected.py > height-50)) {
             center(selected);
         }
         if (selected) {
@@ -488,7 +549,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
         const next = query === lastQuery ? matches[(matches.indexOf(selected) + step + matches.length) % matches.length] : exact ?? matches[0];
         lastQuery = query;
         select(next.path);
-        center(next, Math.max(1, fitScale));
+        if (!direct) { center(next, Math.max(1, fitScale)); }
         open(next.path);
         matchCount.textContent = (matches.indexOf(next) + 1) + ' of ' + matches.length + ' · ' + next.path;
     }
@@ -542,7 +603,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
     }
     async function show(fetchGraph, current) {
         resize();
-        if (loaded) { select(current()); return; }
+        if (loaded) { select(current()); setDirect(direct); return; }
         const id = ++generation;
         status.textContent = 'Loading repository…';
         canvas.setAttribute('aria-busy', 'true');
@@ -564,13 +625,12 @@ function network({ search, folder, language, find, announce, canvas, status, ope
             ranked = [...nodes].sort((a,b) => b.radius - a.radius);
             lanes = laneLayout(nodes, ranked[0], width, height);
             loaded = true;
-            summary.textContent = nodes.length + ' of ' + data.paths.length + ' files · ' + links.length + ' visible imports' +
-                (folder.value || language.value ? ' · Connections outside these filters are hidden.' : '');
+            updateSummary();
             status.textContent = nodes.length ? '' : data.paths.length ? 'No files match these filters. Clear filters to see all files.' : 'No indexed files.';
             if (!nodes.length) { return; }
             fitted = true;
             if (lanes) { select(current()); fit(); return; }
-            simulation = relationshipSimulation(nodes, graph.layoutLinks);
+            simulation = relationshipSimulation(nodes, graph.layoutLinks, width / (height || width || 1));
             // Bound solver work for large overviews while retaining relationship
             // distances. Never leave a continuously running simulation behind.
             if (nodes.length > 1000 || links.length > 5000) {
@@ -579,7 +639,7 @@ function network({ search, folder, language, find, announce, canvas, status, ope
                 fit();
                 return;
             }
-            if (nodes.length <= 80) { simulation.tick(95); }
+            if (nodes.length <= 80 || matchMedia('(prefers-reduced-motion: reduce)').matches) { simulation.tick(95); }
             else {
                 simulation.on('tick', () => fitted ? fit() : paint()).restart();
             }
