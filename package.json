@@ -185,6 +185,7 @@
     }
   },
   "scripts": {
+    "billing:plans": "npm run compile-tests && node scripts/razorpay.cjs",
     "vscode:prepublish": "npm run package",
     "compile": "webpack",
     "watch": "webpack --watch",

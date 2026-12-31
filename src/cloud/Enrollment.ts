@@ -1,3 +1,4 @@
+import type { Billing } from './Billing';
 import { Records } from './Records';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
@@ -97,6 +98,7 @@ export class Enrollment {
             for (const key of this.access.keys()) { if (key.startsWith(id + ':')) { this.access.delete(key); } }
             if (this.remote) { await fs.rm(path.join(this.directory, id), { recursive: true, force: true }); }
             else { await this.purge(id); }
+            await this.billing?.release(id);
             return 'removed';
         });
     }
@@ -163,7 +165,14 @@ export class Enrollment {
         return true;
     }
 
-    async enroll(installationId: number, name: string | number, token: string): Promise<{ id: string; repository: string } | undefined> {
+    billing?: Billing;
+    async billingActor(token: string) {
+        const user = await this.app.user(token);
+        if (!user.id) { throw new Error('GitHub identity required'); }
+        return 'github:' + user.id;
+    }
+
+    async enroll(installationId: number, name: string | number, token: string, account?: string): Promise<{ id: string; repository: string } | undefined> {
         if (this.pending >= 4) { throw new Error('GitHub enrollment is busy'); }
         this.pending++;
         try {
@@ -172,9 +181,10 @@ export class Enrollment {
             const id = workspaceId(repo);
             return await this.serialize(async () => {
                 if (!this.projects.has(id)) {
-                    if (this.projects.size >= 100) { throw new Error('The repository limit has been reached'); }
+                    if (!this.billing && this.projects.size >= 100) { throw new Error('The repository limit has been reached'); }
                     const removing = await fs.readdir(this.directory);
                     if (removing.includes(id + '.removing')) { throw new Error('Workspace cleanup pending'); }
+                    if (this.billing) { await this.billing.reserve(account ?? await this.billingActor(token), id); }
                     if (this.remote) { await this.remote.set(id, repo); }
                     else { await publish(path.join(this.directory, id + '.json'), repo); }
                     await this.add(repo);

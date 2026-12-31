@@ -1,4 +1,5 @@
 import { AccessLog } from './AccessLog';
+import { BillingError } from './Billing';
 import { Records } from './Records';
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -74,7 +75,7 @@ export class GitHubBrowser {
         if (!await valid()) { return; }
         grant.lastUsed = Date.now();
         await this.agents.update(key, current => current ? { ...current, lastUsed: grant.lastUsed } : { ...grant, persistent: false, revoked: true, expires: 0 });
-        return { principal: grant.login, canWrite: () => write && usableGrant(grant) };
+        return { account: grant.account, principal: grant.login, canWrite: () => write && usableGrant(grant) };
     }
 
     private constructor(private readonly origin: URL, private readonly clientId: string, private readonly secret: string, slug: string,
@@ -387,16 +388,18 @@ export class GitHubBrowser {
             if (member && !member.allows('gh-' + installation.data + '-0')) { return reply(response, 403, { error: 'Installation outside your teams' }); }
             if (action === 'repositories') {
                 const result = await this.enrollment.app.repositories(installation.data, session.token, page.data);
-                const repositories = result.repositories.map(repo => ({ ...repo, connected: this.enrollment.projects.has(`gh-${installation.data}-${repo.id}`) }));
+                const repositories = result.repositories.map(repo => ({ ...repo, canConnect: member ? member.role === 'admin' : undefined,
+                    connected: this.enrollment.projects.has(`gh-${installation.data}-${repo.id}`) }));
                 return reply(response, 200, { ...result, repositories });
             }
             const repo = positive.safeParse(query.get('repositoryId'));
             if (!repo.success) { return reply(response, 400, { error: 'Choose a repository' }); }
-            const workspace = await this.enrollment.enroll(installation.data, repo.data, session.token);
+            const workspace = await this.enrollment.enroll(installation.data, repo.data, session.token, session.account);
             if (!workspace) { return reply(response, 403, { error: 'You need read access to this installed repository' }); }
             await this.onConnect(workspace.id);
             return reply(response, 200, workspace);
         } catch (error) {
+            if (error instanceof BillingError) { return reply(response, error.status, { error: error.message }); }
             if (error instanceof GitHubError && !error.rateLimited) {
                 if (error.status === 401) {
                     if (session?.account && session.connection) {

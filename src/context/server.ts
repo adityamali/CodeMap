@@ -26,8 +26,8 @@ export function memoryPage(value: unknown, budget: number, cursor = 0): string {
 }
 
 export function createContextServer(index: ContextIndex, compact = false, {
-    autoSession = compact, graph = false, canWrite = () => true, principal, shared, onContext
-}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string; shared?: import('./SharedState').SharedState; onContext?: () => Promise<void> } = {}): McpServer {
+    autoSession = compact, graph = false, canWrite = () => true, principal, shared, beforeContext, onContext
+}: { autoSession?: boolean; graph?: boolean; canWrite?: () => boolean; principal?: string; shared?: import('./SharedState').SharedState; beforeContext?: () => Promise<void>; onContext?: () => Promise<void> } = {}): McpServer {
     const server = new McpServer({ name: 'codemap', version: '0.0.11' }, { instructions: agentInstructions });
     const service = new ContextService(index, { principal, canWrite, shared });
     const sessionId = z.string().uuid().optional().describe('Own returned session ID. Omit for a fresh conversation.');
@@ -60,6 +60,7 @@ export function createContextServer(index: ContextIndex, compact = false, {
         if (capture && (retrieval || reset || remember)) {
             throw new Error('Send capture separately from queries, source ranges, reset, or remember');
         }
+        await beforeContext?.();
         if ((autoSession || capture) && !sessionId && !reset && !remember && !ackReceipt) {
             sessionId = (await service.sessions.open(agent ?? 'connected agent')).sessionId;
         }
