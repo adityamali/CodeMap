@@ -761,7 +761,7 @@ let githubEnabled = false;
 let repositories = [];
 const locationUrl = new URL(window.location.href);
 const githubResult = locationUrl.searchParams.get('github');
-const workspaceIdPattern = /^gh-\d{1,16}-\d{1,16}$/;
+const workspaceIdPattern = /^(?:gh-\d{1,16}-\d{1,16}|ghp-[a-f0-9]{40})$/;
 let githubLogin;
 let githubConnectedLogin;
 let githubNeedsReconnect = false;
@@ -993,13 +993,13 @@ window.addEventListener('popstate', () => {
 function lastWorkspace() {
     if (!githubLogin) { return; }
     try {
-        const id = localStorage.getItem(`codemap.last-workspace.${githubLogin}`);
+        const id = localStorage.getItem(`codemap.last-workspace.${appSession.user ? profileKey() : githubLogin}`);
         return id && workspaceIdPattern.test(id) ? id : undefined;
     } catch { return; }
 }
 
 function rememberWorkspace(id) {
-    try { if (githubLogin) { localStorage.setItem(`codemap.last-workspace.${githubLogin}`, id); } } catch { /* Browser storage is optional. */ }
+    try { if (githubLogin) { localStorage.setItem(`codemap.last-workspace.${appSession.user ? profileKey() : githubLogin}`, id); } } catch { /* Browser storage is optional. */ }
 }
 
 const welcomeIntro = byId('home-intro').textContent;
@@ -1152,7 +1152,7 @@ async function openRepository(repo) {
     const current = () => attempt === connectAttempt && connection.open;
     githubMessage(`Connecting ${repo.name}…`);
     try {
-        const workspace = repo.connected ? { id: 'gh-' + repo.installationId + '-' + repo.id } :
+        const workspace = repo.workspace ? { id: repo.workspace } :
             await github('connect', { installationId: repo.installationId, repositoryId: repo.id }, { method: 'POST' });
         const ready = await loadWorkspace(workspace.id, current, githubMessage);
         if (ready && current()) { connection.close(); showProject(ready.active, ready.map); recordRoute(); }
@@ -1410,9 +1410,12 @@ byId('repo-query').addEventListener('input', filterDashboard);
 byId('repo-state').addEventListener('change', filterDashboard);
 
 let dashboardTimer, dashboardPending, dashboardAgain = false, retryDelay = 15000;
-async function confirmDisconnect(repository) {
+async function confirmDisconnect(repository, personal) {
     const dialog = byId('disconnect-alert');
-    byId('disconnect-title').textContent = 'Disconnect ' + repository + ' for everyone?';
+    byId('disconnect-title').textContent = personal ? 'Disconnect ' + repository + '?' : 'Disconnect ' + repository + ' for everyone?';
+    byId('disconnect-impact').textContent = personal ?
+        'This removes the index, Agent Memory, and agent access for your CodeMap workspace. Files on GitHub will stay intact.' :
+        'Everyone will lose the saved index, shared notes, agent access and receipts for this repository. Files on GitHub will stay intact.';
     dialog.returnValue = 'cancel';
     dialog.showModal();
     await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
@@ -1507,13 +1510,13 @@ async function fetchDashboard() {
                 remove.setAttribute('aria-label', 'Disconnect');
                 remove.append(uiIcon('trash'), create('span', '', 'Disconnect'));
                 remove.onclick = async () => {
-                    if (!await confirmDisconnect(repo.repository)) { remove.focus({ preventScroll: true }); return; }
+                    if (!await confirmDisconnect(repo.repository, repo.id.startsWith('ghp-'))) { remove.focus({ preventScroll: true }); return; }
                     remove.disabled = true;
                     try {
                         await github('disconnect', { workspace: repo.id }, { method: 'POST' });
                         if (project?.id === repo.id) { closeProject(); recordRoute(undefined, true); }
                         if (lastWorkspace() === repo.id) {
-                            try { localStorage.removeItem('codemap.last-workspace.' + githubLogin); } catch {}
+                            try { localStorage.removeItem('codemap.last-workspace.' + (appSession.user ? profileKey() : githubLogin)); } catch {}
                             byId('home-resume').hidden = true;
                         }
                         await refreshDashboard();

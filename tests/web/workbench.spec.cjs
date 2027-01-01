@@ -262,8 +262,9 @@ for (const mobile of [false, true]) {
         test.use({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, hasTouch: mobile });
         test('GitHub picker, graph, agent grant and revocation with simulated GitHub', async ({ page, browserName }) => {
             const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
-            const repo = { id: 'gh-1-2', repository: 'team/store', revision: '12345678', state: 'ready', admin: true };
+            const repo = { id: 'ghp-' + 'a'.repeat(40), repository: 'team/store', revision: '12345678', state: 'ready', admin: true };
             let agents = [];
+            let connected = false;
             await page.route('**/github/ui/**', async route => {
                 const url = new URL(route.request().url());
                 const action = url.pathname.split('/').pop();
@@ -271,20 +272,21 @@ for (const mobile of [false, true]) {
                     expect(url.searchParams.get('scope')).toBe('read');
                     agents = [{ name: 'Helper', id: '1', persistent: true }];
                 }
+                if (action === 'connect') { connected = true; }
                 if (action === 'agent-revoke') { agents = []; }
                 const responses = {
                     session: { enabled: true, login: 'reader', browserOnly: true, installUrl: 'https://github.com/' },
                     installations: { installations: [{ id: 1, account: 'team' }] },
-                    repositories: { repositories: [{ id: 2, name: repo.repository }] },
+                    repositories: { repositories: [{ id: 2, name: repo.repository, connected, workspace: connected ? repo.id : undefined }] },
                     connect: repo, dashboard: { repositories: [repo] }, agents: { agents },
-                    'agent-create': { persistent: true, credential: 'temporary-test-value', endpoint: base + '/workspaces/gh-1-2/mcp' },
+                    'agent-create': { persistent: true, credential: 'temporary-test-value', endpoint: base + '/workspaces/' + repo.id + '/mcp' },
                     'agent-revoke': {}
                 };
                 await route.fulfill({ json: responses[action] });
             });
-            await page.route('**/workspaces/gh-1-2/**', async route => {
+            await page.route('**/workspaces/' + repo.id + '/**', async route => {
                 if (route.request().url().endsWith('/status')) { return route.fulfill({ json: repo }); }
-                await route.continue({ url: route.request().url().replace('/gh-1-2/', '/local/'),
+                await route.continue({ url: route.request().url().replace('/' + repo.id + '/', '/local/'),
                     headers: { Authorization: 'Bearer ' + token } });
             });
             await page.goto(base + '/?view=dashboard');
@@ -308,7 +310,7 @@ for (const mobile of [false, true]) {
             await press('#web-agent-copy-prompt');
             const setupPrompt = await page.evaluate(() => navigator.clipboard.readText());
             expect(setupPrompt).toContain('Authorization header: Bearer temporary-test-value');
-            expect(setupPrompt).toContain(base + '/workspaces/gh-1-2/mcp');
+            expect(setupPrompt).toContain(base + '/workspaces/' + repo.id + '/mcp');
             expect(setupPrompt).toContain('verify access');
             await press('#web-agent-list button:text("Revoke")');
             await expect(page.locator('#web-agent-token')).toHaveValue('');
@@ -318,6 +320,9 @@ for (const mobile of [false, true]) {
             await press('#dashboard-repos button:text("Open graph")');
             await expect(page.locator('#network-canvas')).toBeVisible();
             await expect(page.locator('#graph-summary')).toContainText('1 of 1 files');
+            await expect(page.locator('#selection-name')).toHaveText('a.md');
+            await expect(page).toHaveURL(new RegExp('repo=' + repo.id));
+            await page.reload();
             await expect(page.locator('#selection-name')).toHaveText('a.md');
         });
         test('persistent search, accessible file browser and code preserve graph context', async ({ page }) => {
