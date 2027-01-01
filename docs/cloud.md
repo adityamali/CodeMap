@@ -12,7 +12,15 @@ CodeMap builds a shared graph for people and coding agents from GitHub repositor
 2. If the repository is missing, choose **Manage repositories on GitHub** and give the CodeMap GitHub App access to it. Some organizations require an administrator to approve the installation.
 3. Choose your GitHub account or organization and select the repository. CodeMap opens its dependency graph after the first index and keeps it synced with the default branch.
 
-Use the file tree, syntax-highlighted source tabs, and change-impact reports to explore the graph. Use **Trace imports** to find the shortest import path from the selected file to another indexed file. You can bookmark the workspace address or use **Reopen last workspace** on the same browser. Opening a workspace link requires GitHub read access to that repository. Deployments with operator-provisioned workspaces also offer **Use workspace credentials**.
+### Personal and team workspaces
+
+On a NetGarage-enabled personal deployment, each account connects its own repositories. Two accounts linking the same GitHub identity have independent repository lists, indexes, Agent Memory, and agent connections. A GitHub organization repository connected to a personal account remains private to that CodeMap account.
+
+A dedicated organization deployment shares repositories that an administrator connects with the teams authorized for that GitHub App installation in its organization directory. Members still need GitHub repository access. Billing team membership alone grants no workspace access.
+
+Existing personal-deployment workspaces created before account isolation have no recorded owner. Their data stays in storage while their old links and agent credentials stop working. Reconnect each repository in its intended account and create new agent connections. An operator must review ownership and the intended audience before exporting or restoring old notes.
+
+Use the file tree, syntax-highlighted source tabs, and change-impact reports to explore the graph. Use **Trace imports** to find the shortest import path from the selected file to another indexed file. You can bookmark the workspace address or use **Reopen last workspace** on the same browser. Opening a workspace link requires GitHub read access and access to the associated CodeMap account or team workspace. Deployments with operator-provisioned workspaces also offer **Use workspace credentials**.
 
 Use **Index coverage** in Files to review unsupported source filenames, oversized files and unresolved imports. The unsupported count includes non-source formats. Ignored files and symlinks are excluded. A workspace keeps one index revision across views. When the index changes, reload from the banner to replace the graph, tabs and filters together.
 
