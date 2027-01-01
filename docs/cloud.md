@@ -9,8 +9,8 @@ CodeMap builds a shared graph for people and coding agents from GitHub repositor
 ## Explore a workspace in your browser
 
 1. Choose **Connect repository** in the sidebar or **Connect** on a phone, then **Sign in with GitHub**.
-2. If the repository is missing, choose **Manage repositories on GitHub** and give the CodeMap GitHub App access to it. Some organizations require an administrator to approve the installation.
-3. Choose your GitHub account or organization and select the repository. CodeMap opens its dependency graph after the first index and keeps it synced with the default branch.
+2. If the repository is missing, choose **Configure organizations and repositories on GitHub**. GitHub lets you install CodeMap separately for each personal account or organization, then choose **All repositories** or **Only select repositories** for that owner. Organization owners may need to approve the installation.
+3. Return to CodeMap, choose the account or organization in the picker, then select a repository. CodeMap lists only repositories GitHub has granted to that installation, opens the dependency graph after the first index, and keeps it synced with the default branch.
 
 ### Personal and team workspaces
 
