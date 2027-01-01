@@ -39,13 +39,13 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const terminal = (s?: Subscription) => !s || ['cancelled','completed','expired'].includes(s.status);
 const month = () => new Date().toISOString().slice(0, 7);
 const ownerKey = (account: string) => hash('codemap-billing:' + account);
-function access(row: Account) {
+function access(row: Account, personalWorkspaces = false) {
     const sub = row.subscription;
     const price = sub && prices.find(p => p.code === sub.code);
     const paid = sub && sub.status === 'active' && (sub.end ?? 0) > Date.now();
     const tier = paid && price ? price.tier : 'Free';
     const seats = tier === 'Team' && sub ? sub.seats : 1;
-    return { tier, seats, ...limits(tier, seats), used: row.month === month() ? row.used ?? 0 : 0, connected: row.projects?.length ?? 0 };
+    return { tier, seats, ...limits(tier, seats), used: row.month === month() ? row.used ?? 0 : 0, connected: row.projects?.filter(project => !personalWorkspaces || project.startsWith('ghp-')).length ?? 0 };
 }
 export class BillingError extends Error {
     constructor(message: string, readonly status = 409) { super(message); }
@@ -67,7 +67,7 @@ export class Billing {
     private readonly events: Records<{ expires: number }>;
     private readonly plans: Record<string, string>;
     readonly enabled: boolean;
-    constructor(private env: NodeJS.ProcessEnv, private request = fetch) {
+    constructor(private env: NodeJS.ProcessEnv, private request = fetch, private personalWorkspaces = false) {
         this.plans = configuredPlans(env);
         this.enabled = !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET && Object.keys(this.plans).length);
         const mode = env.RAZORPAY_KEY_ID?.startsWith('rzp_live_') ? 'live' : 'test';
@@ -109,7 +109,7 @@ export class Billing {
         const { owner, row } = await this.pool(id);
         const sub = row.subscription;
         const own = owner === id;
-        return { enabled: true as const, ...access(row), own, linked: !!row.sponsor, prices: offers,
+        return { enabled: true as const, ...access(row, this.personalWorkspaces), own, linked: !!row.sponsor, prices: offers,
             reset: month(), members: own ? row.members ?? [] : undefined,
             subscription: own && sub ? { id: sub.id, code: sub.code, status: sub.status, end: sub.end, expiresAt: sub.expiresAt,
                 seats: sub.seats, cancelling: sub.cancelling, checked: sub.checked } : undefined };
@@ -278,7 +278,7 @@ export class Billing {
         const id = ownerKey(account);
         const { owner } = await this.pool(id);
         await this.accounts.update(owner, row => {
-            const plan = access(row ?? {});
+            const plan = access(row ?? {}, this.personalWorkspaces);
             if (owner !== id && (plan.tier !== 'Team' || !row?.members?.includes(id))) { throw new BillingError('Team membership changed. Retry.'); }
             if (row?.projects?.includes(project)) { return row; }
             if (plan.connected >= plan.repositories) { throw new BillingError('Hosted repository limit reached. See Settings → Billing.', 403); }

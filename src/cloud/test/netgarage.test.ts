@@ -13,6 +13,9 @@ import { createCloudServer } from '../server';
 import { Records } from '../Records';
 import { recordsDatabase } from './fixtures/records';
 import { Enrollment } from '../Enrollment';
+import { create as createTar } from 'tar';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const issuer = 'https://auth.netgarage.in/api/oidc';
 const origin = 'https://codemap.example';
@@ -21,8 +24,10 @@ const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const env = { NETGARAGE_AUTH_CLIENT_ID: 'codemap-test', NETGARAGE_AUTH_CLIENT_SECRET: 'test-server-secret', CODEMAP_PUBLIC_ORIGIN: origin };
 const cookie = (response: Response, part: string) => response.headers.getSetCookie().find(value => value.startsWith(part + '='))?.split(';')[0];
 
-async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp = false) {
+async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp = false, hostedRepos = false) {
     const issuer = directoryDb ? 'https://org.example/oidc' : 'https://auth.netgarage.in/api/oidc';
+    let archive: Buffer | undefined;
+    const revision = 'a'.repeat(40);
     let exchanges = 0, githubExchanges = 0, refreshes = 0;
     let refreshGate: Promise<void> | undefined;
     let refreshReply: object | undefined;
@@ -66,6 +71,13 @@ async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp
             }
             githubExchanges++; return Response.json({ access_token: 'ghu_test', expires_in: 28800, refresh_token: 'refresh-test', refresh_token_expires_in: 15552000 });
         }
+        if (archive) {
+            if (url.origin === 'https://codeload.github.com') { return new Response(new Uint8Array(archive)); }
+            if (url.pathname === '/app/installations/1/access_tokens') { return Response.json({ token: 'installation-token' }); }
+            if (url.pathname === '/repos/team/repo') { return Response.json({ id: 2, default_branch: 'main' }); }
+            if (url.pathname === '/repos/team/repo/commits/main') { return Response.json({ sha: revision }); }
+            if (url.pathname === '/repos/team/repo/tarball/' + revision) { return Response.redirect('https://codeload.github.com/team/repo/' + revision); }
+        }
         if (url.pathname === '/user') { return Response.json({ login: 'github-person', id: 42 }); }
         if (url.pathname.endsWith('/repositories')) { return Response.json({ total_count: 1, repositories: [{ id: 2, full_name: 'team/repo', permissions: { pull: true, admin: true } }] }); }
         throw new Error('Unexpected provider endpoint');
@@ -81,6 +93,20 @@ async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp
         CODEMAP_GITHUB_SELF_SERVICE: '1' }, 'github-client', enrollment, provider, () => 'ready', true, undefined, auth)!;
     const root = path.join(directory, 'repo'), stateDir = path.join(directory, 'state');
     if (fullApp) { await fs.mkdir(root); await fs.mkdir(stateDir); }
+    if (hostedRepos) {
+        const checkout = path.join(directory, 'checkout');
+        await fs.mkdir(checkout);
+        await fs.writeFile(path.join(checkout, 'index.ts'), 'export const status = "ready";\n');
+        const file = path.join(directory, 'checkout.tgz');
+        await createTar({ cwd: directory, file, gzip: true }, ['checkout']);
+        archive = await fs.readFile(file);
+        Object.assign(configuredEnv, { CODEMAP_GITHUB_SELF_SERVICE: '1', CODEMAP_GITHUB_CLIENT_ID: 'github-client',
+            CODEMAP_GITHUB_CLIENT_SECRET: 'github-secret', CODEMAP_GITHUB_APP_SLUG: 'codemap', CODEMAP_GITHUB_APP_ID: '1',
+            CODEMAP_GITHUB_APP_PRIVATE_KEY: keys.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString() });
+        // An unowned record represents a workspace created before account isolation.
+        const old = await Enrollment.open(app, stateDir);
+        await old.enroll(1, 2, 'ghu_test');
+    }
     const cloud = fullApp ? await createCloudServer({ ...configuredEnv, CODEMAP_STATE_DIR: stateDir,
         CODEMAP_WORKSPACES: JSON.stringify([{ id: 'private', root, token: 'a'.repeat(64) }]) },
         { request: provider, assetsDir: path.resolve('src/cloud/web') }) : undefined;
@@ -114,7 +140,7 @@ async function fixture(directoryDb?: ReturnType<typeof recordsDatabase>, fullApp
         const route = '/auth/callback?state=' + state + '&code=' + state;
         return { start, state, flowCookie, route, finish: () => call(route, [old, flowCookie].filter(Boolean).join('; ')) };
     }
-    return { get auth() { return auth; }, get github() { return github; }, directory, call, login,
+    return { base, get auth() { return auth; }, get github() { return github; }, directory, call, login,
         setRefreshReply(value?: object) { refreshReply = value; },
         holdRefresh() { let release!: () => void; refreshGate = new Promise<void>(resolve => { release = resolve; }); return () => { refreshGate = undefined; release(); }; },
         async restart() {
@@ -207,8 +233,10 @@ test('GitHub links belong to persistent CodeMap accounts while sessions and gran
     const githubCookie = cookie(linked, '__Host-codemap-github-session')!; assert.ok(githubCookie);
     const combined = alice + '; ' + githubCookie;
     assert.equal((await (await f.call('/github/ui/session', combined)).json()).login, 'github-person');
-    const grant = await (await f.call('/github/ui/agent-create?workspace=gh-1-2', combined, 'POST', origin)).json(); assert.ok(grant.credential);
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential));
+    const aliceWorkspace = (await (await f.call('/github/ui/connect?installationId=1&repositoryId=2', combined, 'POST', origin)).json()).id;
+    assert.match(aliceWorkspace, /^ghp-/);
+    const grant = await (await f.call('/github/ui/agent-create?workspace=' + aliceWorkspace, combined, 'POST', origin)).json(); assert.ok(grant.credential);
+    assert.ok(await f.github.agentAccess(aliceWorkspace, grant.credential));
     assert.equal(grant.persistent, true);
     assert.equal(grant.expires, undefined);
     assert.equal(await f.github.agentAccess('gh-9-9', grant.credential), undefined);
@@ -218,7 +246,7 @@ test('GitHub links belong to persistent CodeMap accounts while sessions and gran
     const pendingCookie = cookie(pending, '__Host-codemap-github-state')!;
     const bob = cookie(await (await f.login('bob', alice)).finish(), '__Host-codemap-session')!;
     assert.equal((await (await f.call('/github/ui/session', bob + '; ' + githubCookie)).json()).login, undefined);
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Changing browser accounts must not revoke Alice’s persistent connection');
+    assert.ok(await f.github.agentAccess(aliceWorkspace, grant.credential), 'Changing browser accounts must not revoke Alice’s persistent connection');
     const rejected = await f.call('/github/ui/callback?state=' + pendingState + '&code=other', bob + '; ' + pendingCookie);
     assert.equal(rejected.headers.get('location'), '/?github=signin-error');
     assert.equal(f.githubExchanges, 1);
@@ -226,19 +254,23 @@ test('GitHub links belong to persistent CodeMap accounts while sessions and gran
     const bobState = new URL(bobStart.headers.get('location')!).searchParams.get('state');
     const bobLinked = await f.call('/github/ui/callback?state=' + bobState + '&code=bob', bob + '; ' + cookie(bobStart, '__Host-codemap-github-state'));
     const bobCookies = bob + '; ' + cookie(bobLinked, '__Host-codemap-github-session');
-    const bobGrant = await (await f.call('/github/ui/agent-create?workspace=gh-1-2', bobCookies, 'POST', origin)).json();
-    assert.ok(await f.github.agentAccess('gh-1-2', bobGrant.credential));
-    await f.call('/github/ui/agent-revoke?workspace=gh-1-2&id=' + grant.id, bobCookies, 'POST', origin);
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Another CodeMap account cannot revoke Alice’s credential even with the same GitHub login');
+    assert.deepEqual((await (await f.call('/github/ui/dashboard', bobCookies)).json()).repositories, []);
+    const bobWorkspace = (await (await f.call('/github/ui/connect?installationId=1&repositoryId=2', bobCookies, 'POST', origin)).json()).id;
+    assert.notEqual(aliceWorkspace, bobWorkspace);
+    assert.equal((await f.call('/github/ui/agents?workspace=' + aliceWorkspace, bobCookies)).status, 403);
+    const bobGrant = await (await f.call('/github/ui/agent-create?workspace=' + bobWorkspace, bobCookies, 'POST', origin)).json();
+    assert.ok(await f.github.agentAccess(bobWorkspace, bobGrant.credential));
+    await f.call('/github/ui/agent-revoke?workspace=' + aliceWorkspace + '&id=' + grant.id, bobCookies, 'POST', origin);
+    assert.ok(await f.github.agentAccess(aliceWorkspace, grant.credential), 'Another CodeMap account cannot revoke Alice’s credential even with the same GitHub login');
     await f.call('/auth/sign-out', bobCookies, 'POST', origin);
-    assert.ok(await f.github.agentAccess('gh-1-2', bobGrant.credential), 'Browser logout must not revoke a persistent agent connection');
+    assert.ok(await f.github.agentAccess(bobWorkspace, bobGrant.credential), 'Browser logout must not revoke a persistent agent connection');
     assert.equal((await (await f.call('/github/ui/session', bobCookies)).json()).login, undefined);
     const bobReturn = cookie(await (await f.login('bob')).finish(), '__Host-codemap-session')!;
     assert.equal((await (await f.call('/github/ui/session', bobReturn)).json()).login, 'github-person');
     const bobAccount = (await (await f.call('/auth/session', bobReturn)).json()).user;
     const stored = (await f.auth.accounts.github(bobAccount.id))!;
     await f.auth.accounts.connect(bobAccount.id, { ...stored, expires: Date.now() - 1000 }, stored.id);
-    assert.ok(await f.github.agentAccess('gh-1-2', bobGrant.credential), 'An agent request refreshes expired GitHub access automatically');
+    assert.ok(await f.github.agentAccess(bobWorkspace, bobGrant.credential), 'An agent request refreshes expired GitHub access automatically');
     await Promise.all([f.call('/github/ui/session', bobReturn), f.call('/github/ui/session', bobReturn)]);
     assert.equal(f.refreshes, 1);
     assert.equal((await f.auth.accounts.github(bobAccount.id))?.token, 'ghu_refreshed');
@@ -248,12 +280,12 @@ test('GitHub links belong to persistent CodeMap accounts while sessions and gran
     await f.restart();
     let restored = cookie(await (await f.login('alice')).finish(), '__Host-codemap-session')!;
     assert.equal((await (await f.call('/github/ui/session', restored)).json()).login, 'github-person');
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Persistent grants survive a fresh server instance');
-    await f.call('/github/ui/agent-revoke?workspace=gh-1-2&id=' + grant.id, restored, 'POST', origin);
-    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
-    assert.equal((await f.call('/github/ui/agent-renew?workspace=gh-1-2&id=' + grant.id, restored, 'POST', origin)).status, 404);
+    assert.ok(await f.github.agentAccess(aliceWorkspace, grant.credential), 'Persistent grants survive a fresh server instance');
+    await f.call('/github/ui/agent-revoke?workspace=' + aliceWorkspace + '&id=' + grant.id, restored, 'POST', origin);
+    assert.equal(await f.github.agentAccess(aliceWorkspace, grant.credential), undefined);
+    assert.equal((await f.call('/github/ui/agent-renew?workspace=' + aliceWorkspace + '&id=' + grant.id, restored, 'POST', origin)).status, 404);
     await f.restart();
-    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined, 'Revocation survives another server instance');
+    assert.equal(await f.github.agentAccess(aliceWorkspace, grant.credential), undefined, 'Revocation survives another server instance');
     assert.equal(f.githubExchanges, 2, 'CodeMap login must not require another GitHub authorization');
     restored = cookie(await (await f.login('alice')).finish(), '__Host-codemap-session')!;
     const accountDir = path.join(f.directory, '.codemap', 'accounts');
@@ -284,7 +316,8 @@ test('legacy credentials upgrade in place, renew without a browser session and r
         assert.equal(response.status, 303);
     };
     await link();
-    const grant = await (await f.call('/github/ui/agent-create?workspace=gh-1-2', browser, 'POST', origin)).json();
+    const workspace = (await (await f.call('/github/ui/connect?installationId=1&repositoryId=2', browser, 'POST', origin)).json()).id;
+    const grant = await (await f.call('/github/ui/agent-create?workspace=' + workspace, browser, 'POST', origin)).json();
     const file = path.join(f.directory, '.codemap', 'agent-connections', 'records.json');
     const records = JSON.parse(await fs.readFile(file, 'utf8'));
     const legacy = records.find(([key]: [string]) => key === grant.id)[1];
@@ -292,29 +325,29 @@ test('legacy credentials upgrade in place, renew without a browser session and r
     legacy.identity = browser.split('=')[1]; legacy.expires = Date.now() + 60000;
     await fs.writeFile(file, JSON.stringify(records), { mode: 0o600 });
     await f.restart(); browser = await signIn();
-    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
-    const renew = await f.call('/github/ui/agent-renew?workspace=gh-1-2&id=' + grant.id, browser, 'POST', origin);
+    assert.equal(await f.github.agentAccess(workspace, grant.credential), undefined);
+    const renew = await f.call('/github/ui/agent-renew?workspace=' + workspace + '&id=' + grant.id, browser, 'POST', origin);
     assert.equal(renew.status, 200);
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Upgrade keeps the copied credential usable');
+    assert.ok(await f.github.agentAccess(workspace, grant.credential), 'Upgrade keeps the copied credential usable');
     const clock = Date.now;
     try {
         Date.now = () => clock() + 9 * 60 * 60 * 1000;
-        assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Expired browser and GitHub access tokens do not expire the agent connection');
+        assert.ok(await f.github.agentAccess(workspace, grant.credential), 'Expired browser and GitHub access tokens do not expire the agent connection');
         assert.equal(f.refreshes, 1);
         await f.restart();
-        assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Renewed authorization persists across instances');
+        assert.ok(await f.github.agentAccess(workspace, grant.credential), 'Renewed authorization persists across instances');
     } finally { Date.now = clock; }
     browser = await signIn();
     await f.call('/github/ui/sign-out', browser, 'POST', origin);
-    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
+    assert.equal(await f.github.agentAccess(workspace, grant.credential), undefined);
     await link();
-    assert.ok(await f.github.agentAccess('gh-1-2', grant.credential), 'Reconnecting the same GitHub identity restores the saved agent setup');
+    assert.ok(await f.github.agentAccess(workspace, grant.credential), 'Reconnecting the same GitHub identity restores the saved agent setup');
     const account = (await (await f.call('/auth/session', browser)).json()).user;
     const connection = (await f.auth.accounts.github(account.id))!;
     await f.auth.accounts.reconnectRequired(account.id, connection.id);
-    assert.equal((await f.call('/github/ui/agent-revoke?workspace=gh-1-2&id=' + grant.id, browser, 'POST', origin)).status, 200,
+    assert.equal((await f.call('/github/ui/agent-revoke?workspace=' + workspace + '&id=' + grant.id, browser, 'POST', origin)).status, 200,
         'Revocation works even when GitHub authorization needs reconnection');
-    assert.equal(await f.github.agentAccess('gh-1-2', grant.credential), undefined);
+    assert.equal(await f.github.agentAccess(workspace, grant.credential), undefined);
 });
 
 test('customer OIDC rejects unprovisioned users and revokes browser and persistent agent access together', async t => {
@@ -392,4 +425,75 @@ test('the workspace and every app asset require a session, including after logou
     assert.equal((await f.call('/workbench.js', session)).status, 401);
     assert.equal((await f.call('/%69ndex.html')).status, 404);
     assert.equal((await f.call('/api/index')).status, 404);
+});
+
+test('two NetGarage accounts with the same GitHub login get private workspaces and Agent Memory', async t => {
+    const f = await fixture(undefined, true, true);
+    t.after(() => f.close());
+    async function signIn(subject: string) {
+        const session = cookie(await (await f.login(subject)).finish(), '__Host-codemap-session')!;
+        const start = await f.call('/github/ui/sign-in', session);
+        const state = new URL(start.headers.get('location')!).searchParams.get('state');
+        const linked = await f.call('/github/ui/callback?state=' + state + '&code=test',
+            session + '; ' + cookie(start, '__Host-codemap-github-state'));
+        assert.ok(cookie(linked, '__Host-codemap-github-session'));
+        assert.equal((await (await f.call('/github/ui/session', session)).json()).login, 'github-person');
+        return session;
+    }
+    const [alice, bob] = await Promise.all([signIn('alice'), signIn('bob')]);
+    const dashboard = async (session: string) => {
+        const response = await f.call('/github/ui/dashboard', session);
+        assert.equal(response.status, 200);
+        return (await response.json()).repositories.map((row: { id: string }) => row.id);
+    };
+    const connect = async (session: string) => {
+        const response = await f.call('/github/ui/connect?installationId=1&repositoryId=2', session, 'POST', origin);
+        assert.equal(response.status, 200);
+        const { id } = await response.json();
+        assert.match(id, /^ghp-[a-f0-9]{40}$/);
+        return id as string;
+    };
+    assert.deepEqual(await dashboard(alice), []);
+    assert.equal((await f.call('/workspaces/gh-1-2/memory', alice)).status, 404);
+    const aliceWorkspace = await connect(alice);
+    assert.deepEqual(await dashboard(alice), [aliceWorkspace]);
+    assert.deepEqual(await dashboard(bob), []);
+    const bobWorkspace = await connect(bob);
+    assert.notEqual(aliceWorkspace, bobWorkspace);
+    assert.equal(await connect(alice), aliceWorkspace);
+    assert.deepEqual(await dashboard(bob), [bobWorkspace]);
+
+    const pathFor = (id: string, endpoint: string) => '/workspaces/' + id + '/' + endpoint;
+    const otherWorkspace = await f.call(pathFor(aliceWorkspace, 'memory'), bob);
+    const missingWorkspace = await f.call(pathFor('ghp-' + '0'.repeat(40), 'memory'), bob);
+    assert.equal(otherWorkspace.status, missingWorkspace.status);
+    assert.deepEqual(await otherWorkspace.json(), await missingWorkspace.json());
+    for (const endpoint of ['status', 'map', 'file?path=index.ts', 'memory', 'pilot']) {
+        assert.equal((await f.call(pathFor(aliceWorkspace, endpoint), bob)).status, 404);
+    }
+    for (const action of ['disconnect', 'reindex', 'agent-create']) {
+        assert.equal((await f.call('/github/ui/' + action + '?workspace=' + aliceWorkspace, bob, 'POST', origin)).status, 403);
+    }
+    const grant = await (await f.call('/github/ui/agent-create?workspace=' + aliceWorkspace + '&scope=memory-write', alice, 'POST', origin)).json();
+    assert.ok(grant.credential);
+    const client = new Client({ name: 'privacy-test', version: '1' });
+    try {
+        await client.connect(new StreamableHTTPClientTransport(new URL(pathFor(aliceWorkspace, 'mcp'), f.base), {
+            requestInit: { headers: { Authorization: 'Bearer ' + grant.credential } }
+        }));
+        const result = await client.callTool({ name: 'codemap_context', arguments: {
+            capture: [{ title: 'Private Alice decision', body: 'Alice can see this note.', kind: 'decision' }]
+        } });
+        assert.equal(result.isError, undefined);
+    } finally { await client.close(); }
+    const ownNotes = await f.call(pathFor(aliceWorkspace, 'memory'), alice);
+    assert.equal(ownNotes.status, 200);
+    assert.equal((await ownNotes.json()).notes[0].title, 'Private Alice decision');
+    const otherNotes = await f.call(pathFor(bobWorkspace, 'memory'), bob);
+    assert.equal(otherNotes.status, 200);
+    assert.deepEqual((await otherNotes.json()).notes, []);
+    assert.equal((await f.call('/github/ui/disconnect?workspace=' + bobWorkspace, bob, 'POST', origin)).status, 200);
+    assert.deepEqual(await dashboard(bob), []);
+    assert.deepEqual(await dashboard(alice), [aliceWorkspace]);
+    assert.equal((await f.call(pathFor(aliceWorkspace, 'memory'), alice)).status, 200);
 });

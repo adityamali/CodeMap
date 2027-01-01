@@ -1,3 +1,4 @@
+import { enrolledWorkspaceId } from './WorkspaceId';
 import { AccessLog } from './AccessLog';
 import { BillingError } from './Billing';
 import { Records } from './Records';
@@ -70,8 +71,8 @@ export class GitHubBrowser {
         const connection = grant.account ? await this.identity?.accounts.github(grant.account) : undefined;
         if (connection && (connection.needsReconnect || connection.expires <= Date.now())) { return; }
         const token = connection?.token ?? grant.token;
-        if (!await this.enrollment.authorize(workspace, token) || !await valid()) { return; }
-        const write = grant.write && (!org || (await membership())?.role === 'admin') && await this.enrollment.isAdmin(workspace, token);
+        if (!await this.enrollment.authorize(workspace, token, grant.account) || !await valid()) { return; }
+        const write = grant.write && (!org || (await membership())?.role === 'admin') && await this.enrollment.isAdmin(workspace, token, grant.account);
         if (!await valid()) { return; }
         grant.lastUsed = Date.now();
         await this.agents.update(key, current => current ? { ...current, lastUsed: grant.lastUsed } : { ...grant, persistent: false, revoked: true, expires: 0 });
@@ -107,6 +108,7 @@ export class GitHubBrowser {
         if ((!local && origin.protocol !== 'https:') || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
             throw new Error('CODEMAP_PUBLIC_ORIGIN must be an HTTPS origin or HTTP loopback origin');
         }
+        if (identity && !identity.organization) { enrollment.isolateAccounts(); }
         return new GitHubBrowser(origin, clientId, secret, slug, enrollment, fetch, onConnect, browserOnly, beforeDisconnect, identity, env);
     }
 
@@ -187,7 +189,7 @@ export class GitHubBrowser {
         const state = nonce(), verifier = nonce();
         const workspace = query.get('repo');
         await this.flows.set(state, { verifier, expires: Date.now() + maxFlowAge * 1000,
-            workspace: workspace && /^gh-\d{1,16}-\d{1,16}$/.test(workspace) ? workspace : undefined, identity: await this.identity?.binding(request) });
+            workspace: workspace && enrolledWorkspaceId.test(workspace) ? workspace : undefined, identity: await this.identity?.binding(request) });
         const login = new URL('https://github.com/login/oauth/authorize');
         login.search = new URLSearchParams({ client_id: this.clientId, redirect_uri: this.callback, state, scope: 'offline_access',
             code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).toString();
@@ -257,7 +259,7 @@ export class GitHubBrowser {
             const actor = await this.identity?.account(request);
             const target = query.get('workspace') ?? '';
             if (actor) {
-                await new AccessLog(this.env, this.fetch).record(/^gh-\d{1,16}-\d{1,16}$/.test(target) ? target : 'account',
+                await new AccessLog(this.env, this.fetch).record(enrolledWorkspaceId.test(target) ? target : 'account',
                     'request.' + action, actor);
             }
         }
@@ -304,7 +306,7 @@ export class GitHubBrowser {
             if (action === 'callback') { return await this.complete(request, response, query); }
             if (!session) { return reply(response, 401, { error: 'Sign in with GitHub to continue' }); }
             if (action === 'dashboard') {
-                const dashboard = await this.enrollment.dashboard(session.token);
+                const dashboard = await this.enrollment.dashboard(session.token, session.account);
                 if (member) {
                     dashboard.repositories = dashboard.repositories.filter(repo => member.allows(repo.id))
                         .map(repo => ({ ...repo, admin: repo.admin && member.role === 'admin' }));
@@ -313,10 +315,10 @@ export class GitHubBrowser {
             }
             if (action === 'disconnect') {
                 const id = query.get('workspace') ?? '';
-                if (!await this.enrollment.isAdmin(id, session.token)) { return reply(response, 403, { error: 'GitHub repository admin access required' }); }
+                if (!await this.enrollment.isAdmin(id, session.token, session.account)) { return reply(response, 403, { error: 'GitHub repository admin access required' }); }
                 const blocker = await this.beforeDisconnect?.(id);
                 if (blocker) { return reply(response, 409, { error: blocker }); }
-                const result = await this.enrollment.disconnect(id, session.token);
+                const result = await this.enrollment.disconnect(id, session.token, session.account);
                 if (result === 'denied') { return reply(response, 403, { error: 'GitHub repository admin access required' }); }
                 if (result === 'busy') { return reply(response, 409, { error: 'Workspace in use. Retry after active requests or sync finish.' }); }
                 for (const [key, grant] of await this.agents.entries()) { if (grant.workspace === id) { await this.agents.delete(key); } }
@@ -324,7 +326,7 @@ export class GitHubBrowser {
             }
             if (['reindex', 'agent-create', 'agent-revoke', 'agent-renew', 'agents'].includes(action)) {
                 const id = query.get('workspace') ?? '';
-                if (!await this.enrollment.authorize(id, session.token)) { return reply(response, 403, { error: 'Repository access is required' }); }
+                if (!await this.enrollment.authorize(id, session.token, session.account)) { return reply(response, 403, { error: 'Repository access is required' }); }
 
                 if (action === 'reindex') {
                     const state = await this.onConnect(id, true);
@@ -335,7 +337,7 @@ export class GitHubBrowser {
                     const name = (query.get('name') ?? 'Agent').trim();
                     if (!name || name.length > 60) { return reply(response, 400, { error: 'Choose a name up to 60 characters' }); }
                     const write = query.get('scope') === 'memory-write';
-                    if (write && !await this.enrollment.isAdmin(id, session.token)) {
+                    if (write && !await this.enrollment.isAdmin(id, session.token, session.account)) {
                         return reply(response, 403, { error: 'Shared memory changes require repository admin access' });
                     }
                     const current = await this.session(request);
@@ -357,7 +359,7 @@ export class GitHubBrowser {
                     if (grant?.generation !== member?.generation || !owned(grant) || grant!.workspace !== id || grant!.revoked || !session.account || !session.connection || !session.userId) {
                         return reply(response, 404, { error: 'Connection unavailable. Create a new connection.' });
                     }
-                    if (grant!.write && !await this.enrollment.isAdmin(id, session.token)) {
+                    if (grant!.write && !await this.enrollment.isAdmin(id, session.token, session.account)) {
                         return reply(response, 403, { error: 'Repository admin access is required to retain memory writes.' });
                     }
                     const value = await this.agents.update(key, current => current && !current.revoked ? {
@@ -388,8 +390,10 @@ export class GitHubBrowser {
             if (member && !member.allows('gh-' + installation.data + '-0')) { return reply(response, 403, { error: 'Installation outside your teams' }); }
             if (action === 'repositories') {
                 const result = await this.enrollment.app.repositories(installation.data, session.token, page.data);
-                const repositories = result.repositories.map(repo => ({ ...repo, canConnect: member ? member.role === 'admin' : undefined,
-                    connected: this.enrollment.projects.has(`gh-${installation.data}-${repo.id}`) }));
+                const repositories = result.repositories.map(repo => {
+                    const workspace = this.enrollment.connectedWorkspace(installation.data, repo.id, session.account);
+                    return { ...repo, workspace, connected: !!workspace, canConnect: member ? member.role === 'admin' : undefined };
+                });
                 return reply(response, 200, { ...result, repositories });
             }
             const repo = positive.safeParse(query.get('repositoryId'));

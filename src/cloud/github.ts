@@ -197,7 +197,7 @@ export class GitHubRepository {
     private retryAfter = 0;
 
     constructor(private readonly app: GitHubApp, private readonly repo: Repository, readonly stateRoot: string,
-        private readonly snapshots?: RepositorySnapshots) {}
+        private readonly snapshots?: RepositorySnapshots, private readonly snapshotKey = repositoryKey(repo)) {}
 
     private retired = false;
     private queued = false;
@@ -205,8 +205,8 @@ export class GitHubRepository {
     private failure?: string;
 
     queue() { this.queued = true; }
-    async requestRefresh() { this.queue(); await this.snapshots?.requestRefresh(repositoryKey(this.repo)); }
-    async removeSnapshot() { await this.snapshots?.remove(repositoryKey(this.repo)); }
+    async requestRefresh() { this.queue(); await this.snapshots?.requestRefresh(this.snapshotKey); }
+    async removeSnapshot() { await this.snapshots?.remove(this.snapshotKey); }
 
     restore() { this.retired = false; }
 
@@ -221,13 +221,13 @@ export class GitHubRepository {
     async describe() {
         if (this.current) { return { ...this.status(), preview: this.current.preview }; }
         if (!this.snapshots || this.state === 'disconnected') { return this.status(); }
-        const head = await this.snapshots.head(repositoryKey(this.repo));
+        const head = await this.snapshots.head(this.snapshotKey);
         return head ? { ...this.status(), preview: head.current.preview, state: this.queued || head.requestedAt ? 'queued' : 'ready', revision: head.current.revision,
             checkedAt: new Date(head.current.checkedAt).toISOString(), persisted: true } : this.status();
     }
 
     private async loadSnapshot(indexRevision?: string) {
-        const saved = await this.snapshots?.restore(repositoryKey(this.repo), this.stateRoot, indexRevision);
+        const saved = await this.snapshots?.restore(this.snapshotKey, this.stateRoot, indexRevision);
         if (!saved) { return; }
         const snapshot = await saved.index.refresh();
         const checkout: Checkout = { revision: saved.revision, graphRevision: snapshot.revision, preview: repositoryPreview(snapshot.files),
@@ -248,7 +248,7 @@ export class GitHubRepository {
         if (this.retired) { return; }
         let requested = false;
         try {
-            const head = await this.snapshots?.head(repositoryKey(this.repo));
+            const head = await this.snapshots?.head(this.snapshotKey);
             requested = (head?.requestedAt ?? 0) > (head?.current.checkedAt ?? 0);
             if (head && head.current.indexRevision !== this.current?.graphRevision && head.current.checkedAt > Date.parse(this.checkedAt ?? '1970-01-01')) {
                 await this.loadSnapshot();
@@ -284,7 +284,7 @@ export class GitHubRepository {
             this.queued = false; this.busy = true;
             this.syncing = (async () => {
                 if (this.snapshots) {
-                    const refreshed = await this.snapshots.refresh(repositoryKey(this.repo), () => this.update(shutdown), waitForOther);
+                    const refreshed = await this.snapshots.refresh(this.snapshotKey, () => this.update(shutdown), waitForOther);
                     if (!refreshed && !this.current) { await this.loadSnapshot(); }
                 } else { await this.update(shutdown); }
             })().catch(() => {
@@ -322,7 +322,7 @@ export class GitHubRepository {
             }
             this.current = next;
             if (this.snapshots) {
-                await this.snapshots.save(repositoryKey(this.repo), revision, next.index, checkedAt);
+                await this.snapshots.save(this.snapshotKey, revision, next.index, checkedAt);
                 this.durable = true;
             }
             this.state = 'ready';

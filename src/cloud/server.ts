@@ -1,3 +1,4 @@
+import { enrolledWorkspaceId } from './WorkspaceId';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -55,8 +56,8 @@ async function loadWorkspaces(env: NodeJS.ProcessEnv, request: typeof fetch) {
     if (!config.success || (!selfService && !config.data.length)) {
         throw new Error('Each workspace requires a valid id, 64-character hex token, and either an absolute root or a GitHub repository');
     }
-    if (selfService && config.data.some(workspace => /^gh-\d+-\d+$/.test(workspace.id))) {
-        throw new Error('Workspace IDs of the form gh-<installation>-<repository> are reserved for GitHub enrollment');
+    if (selfService && config.data.some(workspace => enrolledWorkspaceId.test(workspace.id))) {
+        throw new Error('Workspace IDs beginning with gh- or ghp- in the enrollment format are reserved');
     }
     if (!env.CODEMAP_STATE_DIR || !path.isAbsolute(env.CODEMAP_STATE_DIR)) {
         throw new Error('CODEMAP_STATE_DIR must be an absolute directory path');
@@ -110,7 +111,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         waitUntil?: (job: Promise<void>) => void } = {}) {
     const { workspaces, enrollment, stateDir } = await loadWorkspaces(env, request);
     const identity = await NetGarageAuth.configure(env, request);
-    const billing = identity ? new Billing(env, request) : undefined;
+    const billing = identity ? new Billing(env, request, !identity.organization) : undefined;
     if (enrollment && billing?.enabled) { enrollment.billing = billing; }
     const log = new AccessLog(env);
     const org = identity?.organization;
@@ -150,7 +151,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
     };
     function poll() {
         timer = undefined;
-        const enrolled = enrollment ? [...enrollment.projects.values()].map(project => project.repository) : [];
+        const enrolled = enrollment?.repositoriesForSync() ?? [];
         for (const repository of [...initialRepositories, ...enrolled]) {
             if (repository !== syncing) { repository.queue(); syncQueue.add(repository); }
         }
@@ -244,8 +245,8 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             pendingProbe ??= storageReady().finally(() => { pendingProbe = undefined; });
             const storage = await pendingProbe;
             const required = initialRepositories.map(repo => repo.status());
-            const optional = await Promise.all(Array.from(enrollment?.projects.values() ?? [], project =>
-                project.repository.describe().catch(() => project.repository.status())));
+            const optional = await Promise.all((enrollment?.repositoriesForSync() ?? []).map(repository =>
+                repository.describe().catch(() => repository.status())));
             const ready = storage && required.every(repo => repo.revision);
             // One disconnected user repository must not take other tenants offline.
             const degraded = [...required, ...optional].some(repo => !repo.revision || repo.failure);
@@ -262,6 +263,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
                 response.setHeader('Allow', 'POST');
                 return reply(response, 405, { error: 'Method not allowed' });
             }
+            if (identity) { return reply(response, 403, { error: 'Connect a repository in CodeMap and use an account-scoped agent connection.' }); }
             if (!githubToken) { return reply(response, 401, { error: 'A GitHub App user access token is required' }); }
             const query = new URLSearchParams(request.url.split('?')[1]);
             const input = enrollmentInput.safeParse({ installationId: query.get('installationId'), repository: query.get('repository') });
@@ -286,6 +288,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         let sessionToken: string | undefined;
         try { sessionToken = browserWorkspaceRead && request.headers.authorization === undefined ? await githubBrowser?.userToken(request) : undefined; }
         catch { return reply(response, 503, { error: 'GitHub connection refresh is temporarily unavailable. Try again shortly.' }); }
+        const browserAccount = sessionToken ? await identity?.account(request) : undefined;
         let token = githubToken ?? sessionToken;
         let grant: { account?: string; principal: string; canWrite: () => boolean } | undefined;
         let allowed = authenticated(request, workspace);
@@ -293,13 +296,13 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
             if (checkingAccess >= 8) { return reply(response, 503, { error: 'CodeMap is busy checking repository access' }); }
             checkingAccess++;
             try {
-                let access = await enrollment.authorize(route[1], token).catch(() => null);
+                let access = await enrollment.authorize(route[1], token, browserAccount).catch(() => null);
                 // Another function can rotate a GitHub user token after this request
                 // read it. Retry against the latest saved connection before denying.
                 if (access === false && sessionToken && githubBrowser) {
                     const latest = await githubBrowser.userToken(request, true).catch(() => null);
                     if (latest === null) { return reply(response, 503, { error: 'GitHub authorization is being renewed. Try again shortly; your saved repository is retained.' }); }
-                    if (latest && latest !== token) { token = latest; access = await enrollment.authorize(route[1], latest).catch(() => null); }
+                    if (latest && latest !== token) { token = latest; access = await enrollment.authorize(route[1], latest, browserAccount).catch(() => null); }
                 }
                 if (access === null) { return reply(response, 503, { error: 'GitHub repository access could not be checked' }); }
                 allowed = access;
@@ -313,9 +316,13 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         }
         if (!allowed) {
             response.setHeader('WWW-Authenticate', 'Bearer realm="CodeMap"');
-            if (enrolled && browserWorkspaceRead && request.headers.authorization === undefined && identity) {
+            if (!workspace && enrolledWorkspaceId.test(route[1]) && browserWorkspaceRead &&
+                request.headers.authorization === undefined && identity) {
                 const account = await identity.account(request);
                 if (!account) { return reply(response, 401, { code: 'sign_in_required', error: 'Your CodeMap session expired. Sign in again; your saved repositories and maps are kept.' }); }
+                if (!enrollment?.allows(route[1], account)) {
+                    return reply(response, 404, { error: 'Workspace is unavailable to this NetGarage account. Connect it from your repository picker.' });
+                }
                 if (!token) { return reply(response, 401, { code: 'github_reconnect_required', error: 'GitHub authorization needs reconnecting. Your saved repositories and maps are kept.' }); }
                 return reply(response, 403, { code: 'repository_access_required', error: 'GitHub no longer grants this account access to the repository. The saved map is retained; restore repository access to open it.' });
             }
@@ -352,7 +359,7 @@ export async function createCloudServer(env: NodeJS.ProcessEnv = process.env, { 
         try {
             if (pilotRoute) {
                 try {
-                    const manage = (!member || member.role === 'admin') && (!enrolled || !!(token && await enrollment!.isAdmin(route[1], token)));
+                    const manage = (!member || member.role === 'admin') && (!enrolled || !!(token && await enrollment!.isAdmin(route[1], token, browserAccount)));
                     if (request.method === 'POST' && !manage) { return reply(response, 403, { error: 'Repository administrator access is required' }); }
                     const service = await pilot(checkout.index, route[1]);
                     const snapshot = await checkout.index.refresh();

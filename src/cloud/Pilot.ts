@@ -1,3 +1,4 @@
+import { enrolledWorkspaceId } from './WorkspaceId';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
@@ -285,7 +286,7 @@ export class Pilot {
         if (!this.billingConfigured()) { throw new PilotError(503, 'Hosted billing is not configured on this deployment. Core features remain available.'); }
         const origin = new URL(this.env.CODEMAP_PUBLIC_ORIGIN!);
         if (origin.protocol !== 'https:') { throw new PilotError(503, 'Billing requires an HTTPS public origin'); }
-        const returnUrl = origin.origin + '/?' + (/^gh-\d+-\d+$/.test(this.workspace) ? 'repo=' : 'workspace=') +
+        const returnUrl = origin.origin + '/?' + (enrolledWorkspaceId.test(this.workspace) ? 'repo=' : 'workspace=') +
             encodeURIComponent(this.workspace) + '&page=pilot&section=billing';
         return this.transact(async state => {
             const namespace = 'codemap-' + createHash('sha256').update(origin.origin + ':' + this.workspace + ':' + state.billingIdentity).digest('hex').slice(0, 24);

@@ -1,3 +1,4 @@
+import { enrolledWorkspaceId } from './WorkspaceId';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { storageDirectory, isMissing } from '../context/Store';
@@ -71,7 +72,9 @@ export class Records<T> {
         }
     }
     async clearWorkspaceData() {
-        if (!this.remote || !/^(memory|conversations|receipts):gh-\d+-\d+$/.test(this.namespace)) { throw new Error('Invalid workspace scope'); }
+        const [scope, workspace, extra] = this.namespace.split(':');
+        if (!this.remote || !['memory', 'conversations', 'receipts'].includes(scope) || extra !== undefined ||
+            !enrolledWorkspaceId.test(workspace ?? '')) { throw new Error('Invalid workspace scope'); }
         await this.query('DELETE', '', undefined, true);
     }
     async prune() {
